@@ -80,3 +80,5 @@ Dashboard/Barograph/assets/*.jpg
 Dashboard/Barograph/assets/*.hdr
 Dashboard/Barograph/model/tex/
 Dashboard/Barograph/renders/
+Dashboard/Gauges/model/tex/
+Dashboard/Gauges/renders/

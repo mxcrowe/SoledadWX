@@ -1,0 +1,44 @@
+{
+ "barometer": {
+  "range": [
+   29.0,
+   31.0
+  ],
+  "sweep": 270.0,
+  "sub_range": [
+   -0.1,
+   0.1
+  ],
+  "sub_sweep": 240.0,
+  "sub_pivot": [
+   0.5,
+   0.6682692307692307
+  ],
+  "hands": {
+   "main": "pressure",
+   "tell": "pressure three hours ago",
+   "sub": "change over three hours"
+  }
+ },
+ "wind": {
+  "range": [
+   0.0,
+   40.0
+  ],
+  "sweep": 270.0,
+  "sub_range": [
+   0.0,
+   40.0
+  ],
+  "sub_sweep": 240.0,
+  "sub_pivot": [
+   0.5,
+   0.6682692307692307
+  ],
+  "hands": {
+   "main": "wind speed now",
+   "tell": "today's peak gust",
+   "sub": "gust now"
+  }
+ }
+}

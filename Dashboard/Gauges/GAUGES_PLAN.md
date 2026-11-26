@@ -2,7 +2,21 @@
 
 Drafted 2026-11-13 by Fathom, while Michael was away, so the next Fable session can go straight to building. Decisions marked **(decide)** are Michael's.
 
-## Where things stand
+## Decided (Michael, 2026-11-26)
+
+- **Approach B**: Blender renders, seen straight on; hands live on the page.
+- **Watch-dial look** (his references: Patek Philippe and Breitling faces in this folder): applied faceted markers, ridged polished hands, a recessed subdial with concentric grooves, polished bezel, Copperplate lettering.
+- **All three dial styles, as a user choice**: opaline with rose gold, navy sunburst with steel, anthracite with rose gold.
+- **Only useful markings.** Two sizes of artwork: *large* for the Gauges page (maker's line, fine track, labelled subdial) and *small* for the Console's 220 px cards (instrument name instead of MOUNT SOLEDAD, unit, main numerals, bold ticks, a few subdial figures).
+- Barometer: pressure, a tell-tale at the reading 3 hours ago, subdial = change over 3 hours (-0.10 to +0.10 inHg).
+- Wind speed: 0 to 40 kn; main hand = speed now, tell-tale = today's peak gust, subdial = gust now.
+
+- Console (2026-11-26, Michael: "the dials look perfect now"): pressure gauge live in the Pressure Gauge card. Satin bezel and markers (no glints, markers one even colour), units in Segoe UI as the cards write them ("inHg", "kt"), tenths (.2 .4 .6 .8) on the small pressure dial, the crystal kept in the dial layer (it lifts dark dials to charcoal). Click a gauge to change style.
+- Gauges page, later: make each dial **bigger**, to show off the detail the large renders carry.
+
+Built so far (`model/`): `gauges_spec.py` (what each gauge shows; read by both scripts), `make_faces.py` (print masks), `build_gauge.py` (`--gauge --size --style`). Renders in `renders/`.
+
+## Where things stood (2026-11-13)
 
 - The Console has four SteelSeries gauges: outside temperature, wind speed, wind direction (latest and average), and pressure. They work, but they look generic beside the barograph.
 - The Gauges page (#9 in `Dashboard/PAGES_SPEC.md`) is not built yet. The spec calls it the ambient "fish tank" instrument panel.

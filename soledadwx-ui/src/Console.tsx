@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { astro, cardinal, clearSkyEnergyKwh, cloudBaseFt, fmtDur, fmtHM, heatIndexF, skyState, SOLAR_CLEAR_CAPTURE, windChillF } from "./astro";
 import { SteelRadial, SteelWindDir } from "./SteelGauge";
+import { DialGauge } from "./DialGauge";
 import { fmtKt, toKt, WIND_RUN_UNIT, WIND_UNIT } from "./units";
 import type { WeatherReading } from "./App";
 
@@ -253,6 +254,8 @@ export default function Console({ reading }: { reading: WeatherReading | null })
   const [stats, setStats] = useState<ConsoleStats | null>(null);
   const [rose, setRose] = useState<WindRoseData | null>(null);
   const [sparks, setSparks] = useState<Record<string, SeriesPoint[]>>({});
+  // Pressure three hours ago, for the barometer's set hand.
+  const [press3h, setPress3h] = useState<number | null>(null);
   const [clock, setClock] = useState(new Date());
   // Rolling buffer of recent solar readings for median-smoothed cloudiness.
   const [solarBuf, setSolarBuf] = useState<{ id: number; t: number; v: number }[]>([]);
@@ -274,6 +277,19 @@ export default function Console({ reading }: { reading: WeatherReading | null })
           .then(s => setSparks(prev => ({ ...prev, [m]: s })))
           .catch(() => {})
       );
+    poll(); const id = setInterval(poll, 300_000); return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    const poll = () => {
+      const target = Math.floor(Date.now() / 1000) - 3 * 3600;
+      invoke<SeriesPoint[]>("series_window", { metric: "baromrelin", startTs: target - 900, endTs: target + 900, maxPoints: 30 })
+        .then(rows => {
+          if (!rows.length) { setPress3h(null); return; }
+          const near = rows.reduce((a, b) => (Math.abs(b.t - target) < Math.abs(a.t - target) ? b : a));
+          setPress3h(near.avg);
+        })
+        .catch(() => {});
+    };
     poll(); const id = setInterval(poll, 300_000); return () => clearInterval(id);
   }, []);
   useEffect(() => {
@@ -445,7 +461,12 @@ export default function Console({ reading }: { reading: WeatherReading | null })
         </Card>
 
         {/* 9 */}
-        <Card title="Pressure Gauge"><SteelRadial value={r?.baromrelin} title="Pressure" unit="inHg" min={29} max={31} decimals={2} /></Card>
+        <Card title="Pressure Gauge">
+          <DialGauge gauge="barometer" title="Pressure"
+            main={r?.baromrelin}
+            tell={press3h}
+            sub={r?.baromrelin != null && press3h != null ? r.baromrelin - press3h : null} />
+        </Card>
 
         {/* 10 */}
         <Card title="Pressure">
