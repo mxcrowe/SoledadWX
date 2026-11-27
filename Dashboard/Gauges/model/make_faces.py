@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from gauges_spec import DIAL_R, GAUGES, SUB_C, frange, main_deg, sub_deg
+from gauges_spec import DIAL_R, GAUGES, SUB_C, frange, main_deg, main_values, sub_deg
 
 OUT = Path(__file__).parent / "tex"
 FONTS = Path("C:/Windows/Fonts")
@@ -22,9 +22,9 @@ FACE = {"B": "COPRGTB.TTF", "L": "COPRGTL.TTF", "U": "segoeui.ttf"}   # U: units
 # Line weights and sizes (mm) for each size of artwork. 'small' is drawn for a
 # dial about 220 px across, so its marks are bolder and its words fewer.
 LOOK = {
-    "large": dict(track=True, tick_minor=0.06, tick_major=0.09, ring=0.05, num_big=1.75, num_half=1.05, num_dec=1.05,
+    "large": dict(track=True, tick_minor=0.06, tick_major=0.09, ring=0.05, num_big=1.75, num_half=1.05, num_dec=1.05, num_mid=1.20,
                   sub_tick_minor=0.05, sub_tick_major=0.08, sub_label=0.55, sub_caption=0.36),
-    "small": dict(track=False, tick_minor=0.12, tick_major=0.20, ring=0.10, num_big=2.7, num_half=2.7, num_dec=1.45,
+    "small": dict(track=False, tick_minor=0.12, tick_major=0.20, ring=0.10, num_big=2.7, num_half=2.7, num_dec=1.45, num_mid=1.75,
                   sub_tick_minor=0.10, sub_tick_major=0.16, sub_label=1.05, sub_caption=0.80),
 }
 
@@ -72,26 +72,30 @@ def make(name, size_name, size=4096):
     f = Face(size)
     k = f.k
     lo, hi = spec["range"]
-    d_lo, d_hi = main_deg(spec, lo), main_deg(spec, hi)
+    d_lo, d_hi = (0.0, 360.0) if spec.get("wrap") else (main_deg(spec, lo) - 0.6, main_deg(spec, hi) + 0.6)
 
     # Outer scale track. The small dial keeps only the major marks.
     tr = spec["track"]
-    f.ring(0, 0, 15.95, look["ring"], d_lo - 0.6, d_hi + 0.6)
+    f.ring(0, 0, 15.95, look["ring"], d_lo, d_hi)
     if look["track"]:
-        f.ring(0, 0, 15.20, look["ring"], d_lo - 0.6, d_hi + 0.6)
-        for v in frange(lo, hi, tr["minor"]):
+        f.ring(0, 0, 15.20, look["ring"], d_lo, d_hi)
+        for v in main_values(spec, tr["minor"]):
             major = abs(v / tr["major"] - round(v / tr["major"])) < 1e-6
             f.tick(0, 0, 15.20 if major else 15.50, 15.95, main_deg(spec, v), look["tick_major" if major else "tick_minor"])
     else:
         # Bolder, fewer minor ticks than the large dial, so they still read at 220 px.
-        for v in frange(lo, hi, tr["small_minor"]):
+        for v in main_values(spec, tr["small_minor"]):
             major = abs(v / tr["major"] - round(v / tr["major"])) < 1e-6
             f.tick(0, 0, 15.10 if major else 15.45, 15.95, main_deg(spec, v),
                    look["tick_major"] if major else look["tick_minor"])
 
     # Numerals, upright, inside the applied markers.
-    for v, s in spec["numerals"][size_name]:
-        if s.startswith("."):                   # tenths between the whole numbers (small dial)
+    for entry in spec["numerals"][size_name]:
+        v, s = entry[0], entry[1]
+        kind = entry[2] if len(entry) > 2 else None
+        if kind == "mid":                       # in-between figures and the half-cardinals
+            fnt, r = font("B", look["num_mid"], k), 9.9
+        elif kind == "dec" or s.startswith("."):   # the small figures between (tenths, degrees)
             fnt, r = font("B", look["num_dec"], k), 11.0
         elif "." in s:                          # 29.5, 30.5 (large dial)
             fnt, r = font("B", look["num_half"], k), 10.3
@@ -104,7 +108,12 @@ def make(name, size_name, size=4096):
         f.text(0, y, s, font(code, mm, k), tracking=trk)
 
     # Subdial.
-    sub = spec["sub"]
+    sub = spec.get("sub")
+    if not sub:
+        OUT.mkdir(exist_ok=True)
+        path = OUT / f"{name}_{size_name}_print.png"
+        f.img.save(path)
+        return path
     cx, cy = SUB_C
     s_lo, s_hi = sub["range"]
     f.ring(cx, cy, 3.95, look["ring"], sub_deg(spec, s_lo) - 2, sub_deg(spec, s_hi) + 2)

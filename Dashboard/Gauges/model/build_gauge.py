@@ -23,7 +23,7 @@ STUDIO_ENV = os.path.normpath(os.path.join(HERE, "..", "..", "Barograph", "model
 S = 0.001                              # millimetres to Blender metres
 
 sys.path.insert(0, HERE)
-from gauges_spec import DIAL_R, FRAME_R, GAUGES, SUB_C, SUB_R, frange, main_deg, sub_deg  # noqa: E402
+from gauges_spec import DIAL_R, FRAME_R, GAUGES, SUB_C, SUB_R, main_deg, main_values, sub_deg  # noqa: E402
 
 
 def parse_args():
@@ -39,6 +39,7 @@ def parse_args():
     p.add_argument("--main", type=float, help="main hand's value (default: the spec's study value)")
     p.add_argument("--tell", type=float, help="tell-tale hand's value")
     p.add_argument("--sub", type=float, help="subdial hand's value")
+    p.add_argument("--tell2", type=float, help="second tell-tale's value (the thermometer's low)")
     p.add_argument("--no-glass", action="store_true")
     p.add_argument("--exposure", type=float, help="default: the style's own")
     p.add_argument("--layers", help="render the page's layers into this folder: base.png (no hands), main/tell/sub.png")
@@ -60,7 +61,10 @@ STYLES = {
 ARGS = parse_args()
 STYLE = STYLES[ARGS.style]
 SPEC = GAUGES[ARGS.gauge]
-VALUES = {k: (getattr(ARGS, k) if getattr(ARGS, k) is not None else SPEC["study"][k]) for k in ("main", "tell", "sub")}
+VALUES = {k: (getattr(ARGS, k) if getattr(ARGS, k) is not None else SPEC["study"].get(k))
+          for k in ("main", "tell", "tell2", "sub")}
+HAS_SUB = bool(SPEC.get("sub"))
+HAS_TELL2 = "tell2" in SPEC["hands"]
 
 
 # ---- Materials -------------------------------------------------------------
@@ -292,6 +296,10 @@ METAL_BRUSHED = make_metal("MetalBrushed", STYLE["metal"], 0.22, aniso=0.8)
 SATIN = make_metal("Satin", tuple(0.78 * c for c in STYLE["metal"]), 0.30)
 ACCENT = (make_metal("Accent", STYLE["accent"], 0.12) if ARGS.style == "opaline"
           else make_lacquer("Accent", STYLE["accent"]))
+# Where a tell-tale's colour means something (the thermometer: red high, blue low),
+# it is the same in every style.
+LACQUER = {"red": (0.55, 0.03, 0.02), "blue": (0.02, 0.07, 0.42)}
+TELL_MAT = {k: make_lacquer(f"Tell_{k}", LACQUER[c]) for k, c in SPEC.get("tell_colours", {}).items()}
 DIAL = make_dial("Dial", STYLE["dial"], STYLE["ink"], STYLE["dial_kind"])
 SUB = make_dial("Subdial", STYLE["sub"], STYLE["sub_ink"], "azurage")
 GLASS = make_glass("Crystal")
@@ -306,16 +314,17 @@ lathe("Bezel", [(DIAL_R + 0.25, 0.9), (DIAL_R + 0.25, 1.15),          # inner wa
                 (DIAL_R + 3.90, 0.40), (DIAL_R + 3.90, -1.0)], SATIN)
 top = lathe("BezelTop", [(DIAL_R + 1.25, 2.051), (DIAL_R + 3.10, 2.101)], SATIN, smooth=None)
 
-# Subdial, sunk slightly, with a polished ring around it.
-disc("Subdial", SUB_R, 0.012, SUB, centre=SUB_C)
-lathe("SubRing", [(SUB_R - 0.02, 0.012), (SUB_R + 0.12, 0.03), (SUB_R + 0.12, 0.05)], SATIN,
-      loc=(SUB_C[0], SUB_C[1], 0.0), segs=128)
+# Subdial, with a satin ring around it (not on the compass).
+if HAS_SUB:
+    disc("Subdial", SUB_R, 0.012, SUB, centre=SUB_C)
+    lathe("SubRing", [(SUB_R - 0.02, 0.012), (SUB_R + 0.12, 0.03), (SUB_R + 0.12, 0.05)], SATIN,
+          loc=(SUB_C[0], SUB_C[1], 0.0), segs=128)
 
 # Applied markers along the main scale: short at every step, long at the majors,
 # doubled where the spec says (the barometer's 30).
 mk_spec = SPEC["markers"]
 lo, hi = SPEC["range"]
-for i, v in enumerate(frange(lo, hi, mk_spec["minor"])):
+for i, v in enumerate(main_values(SPEC, mk_spec["minor"])):
     deg = main_deg(SPEC, v)
     major = abs(v / mk_spec["major"] - round(v / mk_spec["major"])) < 1e-6
     offsets = [-0.42, 0.42] if v in mk_spec["double"] else [0.0]
@@ -333,16 +342,21 @@ for i, v in enumerate(frange(lo, hi, mk_spec["minor"])):
 
 # Hands. Lowest the tell-tale (accent tip), then the main hand, then the cap.
 bold = 1.4 if ARGS.size == "small" else 1.0
-ridged("TellTale", [(-2.4, 0.16 * bold), (0.0, 0.26 * bold), (11.0, 0.13 * bold), (11.0, 0.42 * bold), (12.9, 0.0)],
-       0.70, 0.06, ACCENT, rot_z=-main_deg(SPEC, VALUES["tell"]), wall=0.05)
-lathe("TellHub", [(0.0, 0.66), (0.62, 0.66), (0.62, 0.76), (0.0, 0.78)], ACCENT, segs=64)
+TELL_SHAPE = [(-2.4, 0.16 * bold), (0.0, 0.26 * bold), (11.0, 0.13 * bold), (11.0, 0.42 * bold), (12.9, 0.0)]
+if HAS_TELL2:
+    ridged("TellTale2", TELL_SHAPE, 0.60, 0.06, TELL_MAT.get("tell2", ACCENT),
+           rot_z=-main_deg(SPEC, VALUES["tell2"]), wall=0.05)
+ridged("TellTale", TELL_SHAPE, 0.70, 0.06, TELL_MAT.get("tell", ACCENT),
+       rot_z=-main_deg(SPEC, VALUES["tell"]), wall=0.05)
+lathe("TellHub", [(0.0, 0.56), (0.62, 0.56), (0.62, 0.76), (0.0, 0.78)], SATIN if TELL_MAT else ACCENT, segs=64)
 ridged("MainHand", [(-2.7, 0.0), (-2.4, 0.34 * bold), (-1.0, 0.42 * bold), (0.0, 0.62 * bold), (1.6, 0.68 * bold),
                     (11.4, 0.34 * bold), (14.3, 0.0)], 0.95, 0.16, METAL, rot_z=-main_deg(SPEC, VALUES["main"]), wall=0.06)
 lathe("Cap", [(0.0, 0.92), (0.82, 0.92), (0.82, 1.04), (0.55, 1.18), (0.0, 1.22)], METAL, segs=64)
-ridged("SubHand", [(-0.9, 0.14 * bold), (0.0, 0.2 * bold), (3.0, 0.1 * bold), (3.6, 0.0)], 0.22, 0.06, METAL,
-       loc=(SUB_C[0], SUB_C[1], 0.0), rot_z=-sub_deg(SPEC, VALUES["sub"]), wall=0.05)
-lathe("SubHub", [(0.0, 0.18), (0.38, 0.18), (0.38, 0.30), (0.0, 0.34)], METAL,
-      loc=(SUB_C[0], SUB_C[1], 0.0), segs=48)
+if HAS_SUB:
+    ridged("SubHand", [(-0.9, 0.14 * bold), (0.0, 0.2 * bold), (3.0, 0.1 * bold), (3.6, 0.0)], 0.22, 0.06, METAL,
+           loc=(SUB_C[0], SUB_C[1], 0.0), rot_z=-sub_deg(SPEC, VALUES["sub"]), wall=0.05)
+    lathe("SubHub", [(0.0, 0.18), (0.38, 0.18), (0.38, 0.30), (0.0, 0.34)], METAL,
+          loc=(SUB_C[0], SUB_C[1], 0.0), segs=48)
 
 if not ARGS.no_glass:
     lathe("Crystal", [(0.0, 1.30), (DIAL_R + 0.3, 1.30), (DIAL_R + 0.3, 1.80), (DIAL_R - 0.2, 1.88),
@@ -429,7 +443,11 @@ if ARGS.layers:
     # to twelve, everything else held out (still lit and reflected, not seen).
     out = os.path.abspath(ARGS.layers)
     os.makedirs(out, exist_ok=True)
-    groups = {"main": ("MainHand", "Cap"), "tell": ("TellTale", "TellHub"), "sub": ("SubHand", "SubHub")}
+    groups = {"main": ("MainHand", "Cap"), "tell": ("TellTale", "TellHub")}
+    if HAS_TELL2:
+        groups["tell2"] = ("TellTale2",)
+    if HAS_SUB:
+        groups["sub"] = ("SubHand", "SubHub")
     hands = {n for names in groups.values() for n in names}
     # The crystal stays in the dial layer: its faint veil is what lifts a dark
     # dial from flat black to charcoal and shows the brushing (Michael,

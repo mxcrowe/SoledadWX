@@ -5,6 +5,7 @@
    31.0
   ],
   "sweep": 270.0,
+  "wrap": false,
   "sub_range": [
    -0.1,
    0.1
@@ -26,6 +27,7 @@
    40.0
   ],
   "sweep": 270.0,
+  "wrap": false,
   "sub_range": [
    0.0,
    40.0
@@ -39,6 +41,44 @@
    "main": "wind speed now",
    "tell": "today's peak gust",
    "sub": "gust now"
+  }
+ },
+ "thermometer": {
+  "range": [
+   30.0,
+   110.0
+  ],
+  "sweep": 270.0,
+  "wrap": false,
+  "sub_range": [
+   50.0,
+   90.0
+  ],
+  "sub_sweep": 240.0,
+  "sub_pivot": [
+   0.5,
+   0.6682692307692307
+  ],
+  "hands": {
+   "main": "outside temperature now",
+   "tell": "today's high",
+   "tell2": "today's low",
+   "sub": "inside temperature"
+  }
+ },
+ "compass": {
+  "range": [
+   0.0,
+   360.0
+  ],
+  "sweep": 360.0,
+  "wrap": true,
+  "sub_range": null,
+  "sub_sweep": null,
+  "sub_pivot": null,
+  "hands": {
+   "main": "wind direction now (where it comes from)",
+   "tell": "10-minute average direction"
   }
  }
 }

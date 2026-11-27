@@ -3,8 +3,9 @@
 Read by make_faces.py (the printed artwork) and build_gauge.py (the applied
 markers and the hands), so the two always agree. Plain Python, no Blender.
 
-Every dial is the same size and shape: a 270-degree main scale from lower left
-to lower right, with a subdial at six o'clock. Two sizes of artwork:
+Every dial is the same size: a 270-degree main scale from lower left to lower
+right with a subdial at six o'clock, or (wrap=True, the compass) a full circle
+with no subdial. Two sizes of artwork:
 'large' for the Gauges page, 'small' for the Console's cards (fewer, bolder marks).
 """
 
@@ -17,8 +18,17 @@ SUB_SWEEP = 240.0
 def main_deg(spec, v):
     """Angle of value v on the main scale, clockwise from twelve o'clock."""
     lo, hi = spec["range"]
+    if spec.get("wrap"):
+        return (360.0 * (v - lo) / (hi - lo)) % 360.0
     v = min(max(v, lo - 0.02 * (hi - lo)), hi + 0.02 * (hi - lo))
     return -SWEEP / 2 + SWEEP * (v - lo) / (hi - lo)
+
+
+def main_values(spec, step):
+    """Values from lo to hi in steps; on a full circle the end is the start, so it is left out."""
+    lo, hi = spec["range"]
+    vals = frange(lo, hi, step)
+    return vals[:-1] if spec.get("wrap") else vals
 
 
 def sub_deg(spec, v):
@@ -66,6 +76,43 @@ GAUGES = {
         hands=dict(main="wind speed now", tell="today's peak gust", sub="gust now"),
         study=dict(main=12.0, tell=24.0, sub=17.0),
     ),
+    # Numerals may carry a size: "big" (default), "mid", or "dec" (the small in-between figures).
+    "thermometer": dict(
+        range=(30.0, 110.0),
+        track=dict(minor=1.0, major=10.0, small_minor=2.0),
+        markers=dict(minor=5.0, major=10.0, double=[]),
+        numerals=dict(large=[(v, str(int(v))) for v in (30.0, 50.0, 70.0, 90.0, 110.0)]
+                      + [(v, str(int(v)), "mid") for v in (40.0, 60.0, 80.0, 100.0)],
+                      small=[(v, str(int(v))) for v in (30.0, 50.0, 70.0, 90.0, 110.0)]
+                      + [(v, str(int(v)), "mid") for v in (40.0, 60.0, 80.0, 100.0)]),
+        lines=dict(large=[(6.1, "MOUNT SOLEDAD", "B", 0.95, 0.12), (4.95, "LA JOLLA, CALIFORNIA", "L", 0.46, 0.08),
+                          (-1.85, "THERMOMETER", "L", 0.58, 0.14), (-13.55, "FAHRENHEIT", "L", 0.46, 0.10)],
+                   small=[(5.9, "TEMPERATURE", "B", 0.92, 0.08), (-13.4, "\u00b0F", "U", 1.35, 0.02)]),
+        sub=dict(range=(50.0, 90.0), minor=2.0, major=10.0,
+                 labels=dict(large=[(v, str(int(v))) for v in (50.0, 60.0, 70.0, 80.0, 90.0)],
+                             small=[(50.0, "50"), (70.0, "70"), (90.0, "90")]),
+                 caption=dict(large="INSIDE", small="INSIDE")),
+        # A max/min thermometer's two indices: red at today's high, blue at today's low.
+        hands=dict(main="outside temperature now", tell="today's high", tell2="today's low", sub="inside temperature"),
+        tell_colours=dict(tell="red", tell2="blue"),
+        study=dict(main=64.0, tell=71.0, tell2=55.0, sub=70.0),
+    ),
+    "compass": dict(
+        range=(0.0, 360.0), wrap=True,
+        track=dict(minor=1.0, major=10.0, small_minor=5.0),
+        markers=dict(minor=22.5, major=45.0, double=[0.0]),
+        # Only the eight points: Michael preferred no degree figures (2026-11-27).
+        numerals=dict(large=[(0.0, "N"), (90.0, "E"), (180.0, "S"), (270.0, "W")]
+                      + [(v, t, "mid") for v, t in ((45.0, "NE"), (135.0, "SE"), (225.0, "SW"), (315.0, "NW"))],
+                      small=[(0.0, "N"), (90.0, "E"), (180.0, "S"), (270.0, "W")]
+                      + [(v, t, "mid") for v, t in ((45.0, "NE"), (135.0, "SE"), (225.0, "SW"), (315.0, "NW"))]),
+        lines=dict(large=[(4.4, "MOUNT SOLEDAD", "B", 0.85, 0.12), (3.35, "LA JOLLA, CALIFORNIA", "L", 0.42, 0.08),
+                          (-3.6, "WIND DIRECTION", "L", 0.58, 0.14)],
+                   small=[(-4.0, "WIND DIRECTION", "B", 0.85, 0.08)]),
+        sub=None,
+        hands=dict(main="wind direction now (where it comes from)", tell="10-minute average direction"),
+        study=dict(main=292.0, tell=276.0),
+    ),
 }
 
 
@@ -76,8 +123,10 @@ def page_spec():
     """What the page needs to turn the hands: scales, sweeps and pivots (as fractions of the frame)."""
     out = {}
     for name, g in GAUGES.items():
-        out[name] = dict(range=list(g["range"]), sweep=SWEEP, sub_range=list(g["sub"]["range"]), sub_sweep=SUB_SWEEP,
-                         sub_pivot=[0.5 + SUB_C[0] / (2 * FRAME_R), 0.5 - SUB_C[1] / (2 * FRAME_R)],
+        sub = g.get("sub")
+        out[name] = dict(range=list(g["range"]), sweep=360.0 if g.get("wrap") else SWEEP, wrap=bool(g.get("wrap")),
+                         sub_range=list(sub["range"]) if sub else None, sub_sweep=SUB_SWEEP if sub else None,
+                         sub_pivot=[0.5 + SUB_C[0] / (2 * FRAME_R), 0.5 - SUB_C[1] / (2 * FRAME_R)] if sub else None,
                          hands=g["hands"])
     return out
 

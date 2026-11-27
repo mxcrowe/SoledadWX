@@ -9,20 +9,22 @@
 // Click a gauge to change the dial style; every gauge follows, and the choice is
 // remembered.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type DialStyle = "opaline" | "navy" | "anthracite";
-const STYLES: DialStyle[] = ["anthracite", "opaline", "navy"];
+// The first is the default (Michael has grown partial to the white face, 2026-11-27).
+const STYLES: DialStyle[] = ["opaline", "navy", "anthracite"];
 const STYLE_KEY = "gauges.style";
 const ASSETS = `${import.meta.env.BASE_URL}gauges/`;
 
 interface GaugeSpec {
   range: [number, number];
   sweep: number;
-  sub_range: [number, number];
-  sub_sweep: number;
-  sub_pivot: [number, number];
-  hands: { main: string; tell: string; sub: string };
+  wrap: boolean;                       // a full circle (the compass): 0 at twelve, no stops
+  sub_range: [number, number] | null;  // null: no subdial
+  sub_sweep: number | null;
+  sub_pivot: [number, number] | null;
+  hands: { main: string; tell: string; tell2?: string; sub?: string };
 }
 
 let specs: Promise<Record<string, GaugeSpec>> | null = null;
@@ -51,13 +53,23 @@ function useDialStyle(): DialStyle {
 }
 
 /** Angle clockwise from twelve; a little over-range at each end, like a real stop pin. */
-function angle(v: number, [lo, hi]: [number, number], sweep: number) {
+function angle(v: number, [lo, hi]: [number, number], sweep: number, wrap = false) {
   const span = hi - lo;
+  if (wrap) return (360 * (v - lo)) / span;
   const c = Math.min(Math.max(v, lo - 0.02 * span), hi + 0.02 * span);
   return -sweep / 2 + (sweep * (c - lo)) / span;
 }
 
-function Hand({ src, deg, pivot, shadow }: { src: string; deg: number | null; pivot: [number, number]; shadow: string }) {
+function Hand({ src, deg, pivot, shadow, wrap = false }: {
+  src: string; deg: number | null; pivot: [number, number]; shadow: string; wrap?: boolean;
+}) {
+  // On a full circle, turn the short way: 350 to 10 goes up through north, not
+  // all the way round. Keep the last angle and step from it.
+  const last = useRef<number | null>(null);
+  if (deg != null && wrap && last.current != null) {
+    deg = last.current + ((((deg - last.current) % 360) + 540) % 360) - 180;
+  }
+  if (deg != null) last.current = deg;
   if (deg == null) return null;
   // The shadow sits on a wrapper that does not turn, so it always falls the same way.
   return (
@@ -72,10 +84,11 @@ function Hand({ src, deg, pivot, shadow }: { src: string; deg: number | null; pi
   );
 }
 
-export function DialGauge({ gauge, main, tell, sub, size = 220, title }: {
+export function DialGauge({ gauge, main, tell, tell2, sub, size = 220, title }: {
   gauge: string;
   main: number | null | undefined;
   tell?: number | null;
+  tell2?: number | null;
   sub?: number | null;
   size?: number;
   title?: string;
@@ -99,12 +112,16 @@ export function DialGauge({ gauge, main, tell, sub, size = 220, title }: {
       <img src={`${dir}base.png`} alt="" draggable={false}
            style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
       {spec && <>
-        <Hand src={`${dir}sub.png`} pivot={spec.sub_pivot} shadow={`${0.6 * k}px ${0.9 * k}px ${0.8 * k}px rgba(0,0,0,0.45)`}
-              deg={sub != null ? angle(sub, spec.sub_range, spec.sub_sweep) : null} />
+        {spec.sub_range && spec.sub_pivot && spec.sub_sweep != null &&
+          <Hand src={`${dir}sub.png`} pivot={spec.sub_pivot} shadow={`${0.6 * k}px ${0.9 * k}px ${0.8 * k}px rgba(0,0,0,0.45)`}
+                deg={sub != null ? angle(sub, spec.sub_range, spec.sub_sweep) : null} />}
+        {spec.hands.tell2 &&
+          <Hand src={`${dir}tell2.png`} pivot={centre} shadow={`${0.9 * k}px ${1.4 * k}px ${1.2 * k}px rgba(0,0,0,0.45)`}
+                deg={tell2 != null ? angle(tell2, spec.range, spec.sweep) : null} />}
         <Hand src={`${dir}tell.png`} pivot={centre} shadow={`${0.9 * k}px ${1.4 * k}px ${1.2 * k}px rgba(0,0,0,0.45)`}
-              deg={tell != null ? angle(tell, spec.range, spec.sweep) : null} />
+              wrap={spec.wrap} deg={tell != null ? angle(tell, spec.range, spec.sweep, spec.wrap) : null} />
         <Hand src={`${dir}main.png`} pivot={centre} shadow={`${1.3 * k}px ${2.0 * k}px ${1.6 * k}px rgba(0,0,0,0.5)`}
-              deg={angle(main ?? spec.range[0], spec.range, spec.sweep)} />
+              wrap={spec.wrap} deg={main != null || !spec.wrap ? angle(main ?? spec.range[0], spec.range, spec.sweep, spec.wrap) : null} />
       </>}
     </div>
   );

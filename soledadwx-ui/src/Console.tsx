@@ -6,7 +6,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { astro, cardinal, clearSkyEnergyKwh, cloudBaseFt, fmtDur, fmtHM, heatIndexF, skyState, SOLAR_CLEAR_CAPTURE, windChillF } from "./astro";
-import { SteelRadial, SteelWindDir } from "./SteelGauge";
 import { DialGauge } from "./DialGauge";
 import { fmtKt, toKt, WIND_RUN_UNIT, WIND_UNIT } from "./units";
 import type { WeatherReading } from "./App";
@@ -403,7 +402,13 @@ export default function Console({ reading }: { reading: WeatherReading | null })
 
       <div className="mx-grid">
         {/* 1 */}
-        <Card title="Temp Gauge"><SteelRadial value={r?.tempf} title="Ext. Temp" unit="°F" min={30} max={110} /></Card>
+        <Card title="Temp Gauge">
+          <DialGauge gauge="thermometer" title="Temperature"
+            main={r?.tempf}
+            tell={s?.today.max_temp.value}
+            tell2={s?.today.min_temp.value}
+            sub={r?.tempinf} />
+        </Card>
 
         {/* 2 */}
         <Card title="Temperature">
@@ -451,7 +456,9 @@ export default function Console({ reading }: { reading: WeatherReading | null })
             sub={toKt(r?.windgustmph)} />
         </Card>
         {/* 6 */}
-        <Card title="Wind Direction"><SteelWindDir latest={r?.winddir} average={avgWindDir} /></Card>
+        <Card title="Wind Direction">
+          <DialGauge gauge="compass" title="Wind direction" main={r?.winddir} tell={avgWindDir} />
+        </Card>
         {/* 7 */}
         <Card title="Wind Rose"><WindRose data={rose} /></Card>
 
