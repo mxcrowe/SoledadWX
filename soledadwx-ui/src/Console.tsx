@@ -444,7 +444,12 @@ export default function Console({ reading }: { reading: WeatherReading | null })
         </Card>
 
         {/* 5 */}
-        <Card title="Wind Speed"><SteelRadial value={toKt(r?.windspeedmph) ?? undefined} title="Wind Speed" unit={WIND_UNIT} max={40} /></Card>
+        <Card title="Wind Speed">
+          <DialGauge gauge="wind" title="Wind speed"
+            main={toKt(r?.windspeedmph)}
+            tell={toKt(s?.today.high_gust.value)}
+            sub={toKt(r?.windgustmph)} />
+        </Card>
         {/* 6 */}
         <Card title="Wind Direction"><SteelWindDir latest={r?.winddir} average={avgWindDir} /></Card>
         {/* 7 */}

@@ -14,6 +14,9 @@ function Page() {
       <section className="card"><header>Pressure Gauge</header>
         <DialGauge gauge="barometer" main={press} tell={press3h} sub={press - press3h} />
       </section>
+      <section className="card"><header>Wind Speed</header>
+        <DialGauge gauge="wind" main={8 + 6 * Math.abs(Math.sin(t / 2))} tell={24} sub={12 + 8 * Math.abs(Math.sin(t / 1.3))} />
+      </section>
       <section className="card"><header>Pressure Gauge (no data)</header>
         <DialGauge gauge="barometer" main={null} tell={null} sub={null} />
       </section>
