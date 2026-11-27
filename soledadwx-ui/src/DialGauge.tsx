@@ -6,7 +6,8 @@
 // scales come from public/gauges/spec.json, written from the same
 // gauges_spec.py that drew the dial, so the hands always agree with the print.
 //
-// Click a gauge to change the dial style; every gauge follows, and the choice is
+// Click a gauge to change the dial style (an easter egg: no tooltip, Michael
+// 2026-11-27); every gauge follows, and the choice is
 // remembered.
 
 import { useEffect, useRef, useState } from "react";
@@ -105,7 +106,6 @@ export function DialGauge({ gauge, main, tell, tell2, sub, size = 220, title }: 
     <div
       role="img"
       aria-label={title ?? gauge}
-      title={`Dial: ${style}. Click for ${next}.`}
       onClick={() => setStyle(next)}
       style={{ position: "relative", width: size, height: size, margin: "0 auto", cursor: "pointer", userSelect: "none" }}
     >

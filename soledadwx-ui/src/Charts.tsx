@@ -89,8 +89,8 @@ const fmtClock = (ts: number, spanH: number) => {
 };
 
 export default function Charts() {
-  const [hours, setHours] = useState(3);
-  const [active, setActive] = useState<string[]>(["tempf", "dewpointf", "solarradiation"]);
+  const [hours, setHours] = useState(24);   // opens on 24 hours, temperature and humidity (Michael, 2026-11-27)
+  const [active, setActive] = useState<string[]>(["tempf", "humidity"]);
   const [data, setData] = useState<Record<string, SeriesPoint[]>>({});
   const [busy, setBusy] = useState(false);
   const [hoverX, setHoverX] = useState<number | null>(null);
