@@ -666,6 +666,17 @@ fell. `scripts/fix_rain_2026_11_16.py` set the test aside, marked our daily and 
 - Later: a second, different rain sensor (optical, e.g. Hydreon RG-15) so a blocked funnel is noticed at
   once. Part of the next station hardware spec.
 
+## Chart paper for Uncle Dennis's barograph (waiting on an old chart)
+
+Michael's uncle Dennis owns the real barograph, used in Bermuda (`Dashboard/Barograph/Dennis Barograph.jpg`), which
+inspired ours. It still works, but he can't find chart paper for it. The idea (2026-11-27): print weekly charts to
+fit it, using the same drawing as `soledadwx-ui/src/barograph/chart.ts`, as a printable PDF at true size.
+- Waiting on: one of his old charts, scanned or photographed flat with a ruler in frame, both sides.
+- From the chart: the sheet size, the pressure range and units (inHg or mb), the hour and day spacing, the curve
+  of the time lines (the pen arm), and the style of the printing. The drum turns once a week; sheets go on
+  Monday morning.
+- Check: a proof sheet laid against the original before printing a stack.
+
 ## Barograph page (started 2026-11-09)
 
 Built so far: the instrument, the live chart with drag to look back, the working movement, the dial
