@@ -81,7 +81,16 @@ export default function DayYest() {
   const baro = m("baromrelin"), spd = m("windspeedmph"), gust = m("windgustmph");
   const at = m("apparenttempf"), hx = m("humidexf"), wb = m("wetbulbf");
   const hidx = m("heatindexf"), wc = m("windchillf");
-  const rate = m("rainratein"), rain = m("dailyrainin"), solar = m("solarradiation"), uv = m("uv");
+  const rain = m("dailyrainin"), solar = m("solarradiation"), uv = m("uv");
+  // Rain rate arrives as `rainratein` (to 2026-07) or `hourlyrainin` (since):
+  // for each day, show whichever peak is higher.
+  const rateOld = m("rainratein"), rateNew = m("hourlyrainin");
+  const higher = (a?: DayStat, b?: DayStat) =>
+    (b?.high.value ?? -Infinity) > (a?.high.value ?? -Infinity) ? b : a;
+  const rate = {
+    today: higher(rateOld?.today, rateNew?.today),
+    yesterday: higher(rateOld?.yesterday, rateNew?.yesterday),
+  };
   const range = (s?: DayStat) =>
     s && s.high.value != null && s.low.value != null ? s.high.value - s.low.value : null;
 
@@ -190,8 +199,8 @@ export default function DayYest() {
           <StatRow label="Rainfall total" unit="in" dp={2} noTime
             today={rain?.today.high.value ?? null} yest={rain?.yesterday.high.value ?? null} />
           <StatRow label="Max rain rate" unit="in/hr" dp={2}
-            today={rate?.today.high.value ?? null} todayTs={rate?.today.high.ts}
-            yest={rate?.yesterday.high.value ?? null} yestTs={rate?.yesterday.high.ts} />
+            today={rate.today?.high.value ?? null} todayTs={rate.today?.high.ts}
+            yest={rate.yesterday?.high.value ?? null} yestTs={rate.yesterday?.high.ts} />
 
           <GroupHead title="Solar / UV" />
           <StatRow label="High solar radiation" unit="W/m²" dp={0}

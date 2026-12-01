@@ -386,7 +386,17 @@ p {
   padding: 0.3rem 0.65rem; font-size: 0.82rem; cursor: pointer;
 }
 .ch-ranges button.on { color: #fff; border-color: #4da3ff; background: #1e3350; }
-.ch-legend { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+/* Ranges on the left; two rows of chips pushed to the right edge, the first
+   level with the ranges. Related chips sit in groups a little apart. */
+.ch-controls { justify-content: space-between; align-items: flex-start; flex-wrap: nowrap; }
+.ch-ranges { flex-shrink: 0; }
+/* On a narrow window a row of seven wraps inside itself, still beside the ranges. */
+.ch-legend {
+  display: flex; flex-direction: column; align-items: flex-end;
+  gap: 0.35rem; margin-left: auto; min-width: 0;
+}
+.ch-chip-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem 0.9rem; }
+.ch-group { display: flex; gap: 0.35rem; }
 .ch-chip {
   display: inline-flex; align-items: center; gap: 0.4rem;
   background: transparent; color: var(--dim, #8fa0b3);

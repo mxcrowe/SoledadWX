@@ -419,7 +419,13 @@ pub fn status() -> Result<DbStatus, rusqlite::Error> {
     };
     let (today_low_f, today_high_f) = minmax("tempf")?;
     let (_, today_max_gust_mph) = minmax("windgustmph")?;
-    let (_, today_rain_in) = minmax("dailyrainin")?;
+    // Not `minmax`: a daily total stamped exactly at midnight is yesterday's.
+    let today_rain_in: Option<f64> = conn.query_row(
+        "SELECT MAX(value) FROM observations
+         WHERE metric_id=(SELECT id FROM metrics WHERE name='dailyrainin') AND ts_utc > ?1",
+        [midnight],
+        |r| r.get(0),
+    )?;
 
     // Cheap archive start from the rollups (95k rows) rather than scanning 17M obs.
     let archive_start: Option<String> = conn
@@ -641,11 +647,19 @@ fn local_midnight_epoch(days_back: i64) -> i64 {
 
 fn extreme(conn: &Connection, metric: &str, a: i64, b: i64, want_max: bool) -> Extreme {
     let order = if want_max { "DESC" } else { "ASC" };
+    // A daily total stamped exactly at midnight belongs to the day that just
+    // ended (Ambient's REST backfill reports yesterday's total at 00:00), so
+    // for it a day runs (midnight, next midnight], not [midnight, next).
+    let window = if metric == "dailyrainin" {
+        "o.ts_utc > ?2 AND o.ts_utc <= ?3"
+    } else {
+        "o.ts_utc >= ?2 AND o.ts_utc < ?3"
+    };
     conn.query_row(
         &format!(
             "SELECT o.value, o.ts_utc FROM observations o
              WHERE o.metric_id=(SELECT id FROM metrics WHERE name=?1)
-               AND o.ts_utc >= ?2 AND o.ts_utc < ?3
+               AND {window}
              ORDER BY o.value {order}, o.ts_utc ASC LIMIT 1"
         ),
         rusqlite::params![metric, a, b],
@@ -662,7 +676,20 @@ fn day_extremes(conn: &Connection, a: i64, b: i64) -> DayExtremes {
         max_temp: extreme(conn, "tempf", a, b, true),
         min_press: extreme(conn, "baromrelin", a, b, false),
         max_press: extreme(conn, "baromrelin", a, b, true),
-        max_rain_rate: extreme(conn, "rainratein", a, b, true),
+        max_rain_rate: max_rain_rate(conn, a, b),
+    }
+}
+
+/// Rain rate lives under two names: `rainratein` up to 2026-07, and since then
+/// `hourlyrainin`, the field the Ambient station actually sends its rate in.
+/// Read both and keep the higher, as the Synopsis does.
+fn max_rain_rate(conn: &Connection, a: i64, b: i64) -> Extreme {
+    let old = extreme(conn, "rainratein", a, b, true);
+    let new = extreme(conn, "hourlyrainin", a, b, true);
+    if new.value.unwrap_or(f64::MIN) > old.value.unwrap_or(f64::MIN) {
+        new
+    } else {
+        old
     }
 }
 
@@ -710,7 +737,7 @@ pub fn console_stats() -> Result<ConsoleStats, rusqlite::Error> {
     let rain_yesterday_in = scalar(
         "SELECT MAX(value) FROM observations
          WHERE metric_id=(SELECT id FROM metrics WHERE name='dailyrainin')
-           AND ts_utc >= ?1 AND ts_utc < ?2",
+           AND ts_utc > ?1 AND ts_utc <= ?2",   // the midnight reading closes the day
         mid1, mid0,
     );
     let latest = |metric: &str| -> Option<f64> {
@@ -839,7 +866,8 @@ pub fn day_compare() -> Result<DayCompare, rusqlite::Error> {
 
     let names = [
         "tempf", "dewpointf", "humidity", "baromrelin", "windspeedmph",
-        "windgustmph", "rainratein", "dailyrainin", "solarradiation", "uv",
+        // Rain rate: `rainratein` to 2026-07, `hourlyrainin` since; the page keeps the higher.
+        "windgustmph", "rainratein", "hourlyrainin", "dailyrainin", "solarradiation", "uv",
         // Derived at record time (see value_pairs) — the apparent-temperature
         // family plus the two NWS indices, which are None outside their valid
         // ranges and so simply render as "--" on a mild day.
@@ -983,7 +1011,13 @@ const BEST_IN_BUCKET: &str = "
                AND o.ts_utc >= max(p.period_start, ?2)
                AND o.ts_utc <  min(coalesce(p.period_end, ?4 + 1), ?4 + 1)
           WHERE o.metric_id = (SELECT id FROM metrics WHERE name = ?1)
-            AND o.ts_utc >= ?2 AND o.ts_utc <= ?4),
+            AND o.ts_utc >= ?2 AND o.ts_utc <= ?4
+            -- A daily total stamped exactly at local midnight is the day that
+            -- just ended (Ambient's REST backfill reports 1.29 at 00:00, then 0
+            -- at 00:05). Here it would land in the new day's bucket, so drop it;
+            -- the same total is in the readings just before midnight.
+            AND NOT (?1 = 'dailyrainin'
+                     AND time(o.ts_utc, 'unixepoch', 'localtime') = '00:00:00')),
     best AS (SELECT b, MIN(rank) AS rk FROM r GROUP BY b),
     kept AS (SELECT r.b, r.ts_utc, r.value FROM r JOIN best ON best.b = r.b AND r.rank = best.rk)";
 
@@ -1465,7 +1499,14 @@ pub fn records() -> Result<Vec<RecordCategory>, rusqlite::Error> {
 
     let rain = [
         day_row(&conn, "Wettest day", "dailyrainin", "r.qc_max", "in", true),
-        inst_row(&conn, "Highest rain rate", "rainratein", "in/hr", true),
+        // Rate is `rainratein` to 2026-07 and `hourlyrainin` since: keep the higher.
+        [
+            inst_row(&conn, "Highest rain rate", "rainratein", "in/hr", true),
+            inst_row(&conn, "Highest rain rate", "hourlyrainin", "in/hr", true),
+        ]
+        .into_iter()
+        .flatten()
+        .max_by(|x, y| x.value.total_cmp(&y.value)),
         day_row(&conn, "Wettest month", "monthlyrainin", "r.qc_max", "in", true),
         day_row(&conn, "Wettest year", "yearlyrainin", "r.qc_max", "in", true),
     ];

@@ -30,9 +30,14 @@ interface SeriesPoint { t: number; avg: number; min: number; max: number; n: num
 //         which resets at local midnight
 //   dir   a bearing: fixed 0-360 scale, dots not a line (a line would draw
 //         a false sweep every time the wind crosses north)
-type Mode = "avg" | "max" | "total" | "dir";
+//   daily rain per local day, drawn as bars: each day's peak of the station's
+//         daily total, which is that day's rain (Michael, 2026-12-01)
+type Mode = "avg" | "max" | "total" | "dir" | "daily";
 
-interface Trace { metric: string; label: string; unit: string; colour: string; mode: Mode; digits: number }
+// `id` names the trace when two traces read the same metric (both rain views
+// read dailyrainin); otherwise the metric is the name.
+interface Trace { id?: string; metric: string; label: string; unit: string; colour: string; mode: Mode; digits: number }
+const traceId = (tr: Trace) => tr.id ?? tr.metric;
 
 const TRACES: Trace[] = [
   { metric: "tempf", label: "Temperature", unit: "F", colour: "#ff8b3d", mode: "avg", digits: 1 },
@@ -46,18 +51,58 @@ const TRACES: Trace[] = [
   { metric: "windgustmph", label: "Gust", unit: "mph", colour: "#7a5cd6", mode: "max", digits: 1 },
   { metric: "winddir", label: "Wind direction", unit: "°", colour: "#e6c3ff", mode: "dir", digits: 0 },
   { metric: "dailyrainin", label: "Rain total", unit: "in", colour: "#3d7cff", mode: "total", digits: 2 },
+  { id: "dailyrain", metric: "dailyrainin", label: "Daily rain", unit: "in", colour: "#6f8fff", mode: "daily", digits: 2 },
   // The Ambient station reports its rain RATE in the field it calls hourlyrainin.
   { metric: "hourlyrainin", label: "Rain rate", unit: "in/hr", colour: "#29c4e0", mode: "max", digits: 2 },
   { metric: "baromrelin", label: "Pressure", unit: "inHg", colour: "#9aa7b4", mode: "avg", digits: 2 },
 ];
 
+// The chips: two right-aligned rows of seven beside the ranges, so they take
+// no extra height (Michael, 2026-12-01). Each row is a few related groups,
+// set a little apart: the air, then what moves through it.
+const CHIP_ROWS: string[][][] = [
+  [["tempf", "dewpointf", "apparenttempf", "tempinf"], ["humidity", "humidityin"], ["baromrelin"]],
+  [["windspeedmph", "windgustmph", "winddir"], ["dailyrainin", "dailyrain", "hourlyrainin"], ["solarradiation"]],
+];
+
 const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
 const compass = (deg: number) => COMPASS[Math.round(deg / 22.5) % 16];
+
+interface DayBar { start: number; end: number; total: number }
+
+/** Local midnight at or before `t` (epoch seconds). */
+const dayStart = (t: number) => {
+  const d = new Date(t * 1000);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() / 1000;
+};
+
+/** Rain per local day. Buckets start on whole hours or finer, so none spans
+ *  midnight; a day's rain is the peak of its daily total. */
+function dayBars(s: SeriesPoint[]): DayBar[] {
+  const bars: DayBar[] = [];
+  for (const p of s) {
+    const start = dayStart(p.t);
+    const last = bars[bars.length - 1];
+    if (last && last.start === start) last.total = Math.max(last.total, p.max);
+    else {
+      const next = new Date(start * 1000);
+      next.setDate(next.getDate() + 1);   // the next local midnight, DST-safe
+      bars.push({ start, end: next.getTime() / 1000, total: p.max });
+    }
+  }
+  return bars;
+}
 
 /** Display values for one trace, one per bucket. */
 function traceValues(tr: Trace, s: SeriesPoint[]): number[] {
   const uk = unitFactor(tr.unit);
   switch (tr.mode) {
+    case "daily": {
+      // Each bucket carries its day's total, so scales and the readout work as usual.
+      const totals = new Map(dayBars(s).map(b => [b.start, b.total]));
+      return s.map(p => (totals.get(dayStart(p.t)) ?? 0) * uk);
+    }
     case "avg": return s.map(p => p.avg * uk);
     case "max": return s.map(p => p.max * uk);
     case "dir": return s.map(p => p.avg);
@@ -78,7 +123,7 @@ function traceValues(tr: Trace, s: SeriesPoint[]): number[] {
 
 const RANGES: [string, number][] = [
   ["1 h", 1], ["3 h", 3], ["6 h", 6], ["12 h", 12],
-  ["24 h", 24], ["3 d", 72], ["7 d", 168], ["30 d", 720],
+  ["24 h", 24], ["3 d", 72], ["7 d", 168], ["30 d", 720], ["60 d", 1440], ["90 d", 2160],
 ];
 
 const fmtClock = (ts: number, spanH: number) => {
@@ -88,15 +133,40 @@ const fmtClock = (ts: number, spanH: number) => {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 };
 
+// The page remembers the last window and traces, across page changes and
+// restarts (Michael, 2026-12-01). The first visit opens on 24 hours,
+// temperature and humidity (Michael, 2026-11-27).
+const SAVED_KEY = "charts.view";
+const DEFAULT_VIEW = { hours: 24, active: ["tempf", "humidity"] };
+
+function loadView(): { hours: number; active: string[] } {
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "null");
+    const hours = RANGES.some(([, h]) => h === v?.hours) ? v.hours : DEFAULT_VIEW.hours;
+    const active = Array.isArray(v?.active)
+      ? v.active.filter((m: unknown) => TRACES.some(t => traceId(t) === m))
+      : DEFAULT_VIEW.active;
+    return { hours, active };
+  } catch {
+    return DEFAULT_VIEW;
+  }
+}
+
 export default function Charts() {
-  const [hours, setHours] = useState(24);   // opens on 24 hours, temperature and humidity (Michael, 2026-11-27)
-  const [active, setActive] = useState<string[]>(["tempf", "humidity"]);
+  const [hours, setHours] = useState(() => loadView().hours);
+  const [active, setActive] = useState<string[]>(() => loadView().active);
+  useEffect(() => {
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify({ hours, active })); } catch { /* not saved; fine */ }
+  }, [hours, active]);
   const [data, setData] = useState<Record<string, SeriesPoint[]>>({});
   const [busy, setBusy] = useState(false);
   const [hoverX, setHoverX] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const activeKey = active.join(",");
+  const traceOf = (id: string) => TRACES.find(tr => traceId(tr) === id);
+  const metrics = [...new Set(active.map(id => traceOf(id)?.metric).filter((m): m is string => !!m))];
+  const metricsKey = metrics.join(",");
 
   useEffect(() => {
     let dead = false;
@@ -105,9 +175,12 @@ export default function Charts() {
       const start = end - hours * 3600;
       setBusy(true);
       Promise.all(
-        active.map(m =>
+        metrics.map(m =>
           invoke<SeriesPoint[]>("series_window", {
-            metric: m, startTs: start, endTs: end, maxPoints: 1200,
+            // At least one point per hour: hourly buckets never straddle local
+            // midnight, which the daily rain bars rely on (a 3-hour UTC bucket
+            // would, on the 60 and 90 day windows).
+            metric: m, startTs: start, endTs: end, maxPoints: Math.max(1200, hours),
           })
             .then(s => [m, s] as const)
             .catch(() => [m, [] as SeriesPoint[]] as const)
@@ -120,7 +193,7 @@ export default function Charts() {
     // Live tail: only worth re-polling on short windows.
     const id = hours <= 24 ? setInterval(load, 60_000) : null;
     return () => { dead = true; if (id) clearInterval(id); };
-  }, [hours, activeKey]);
+  }, [hours, metricsKey]);
 
   const toggle = (m: string) =>
     setActive(a => (a.includes(m) ? a.filter(x => x !== m) : [...a, m]));
@@ -128,7 +201,7 @@ export default function Charts() {
   const W = 1000, H = 420, PL = 8, PR = 8, PT = 16, PB = 30;
 
   const view = useMemo(() => {
-    const all = active.map(m => data[m] ?? []).filter(s => s.length > 0);
+    const all = metrics.map(m => data[m] ?? []).filter(s => s.length > 0);
     if (all.length === 0) return null;
     const t0 = Math.min(...all.map(s => s[0].t));
     const tEnd = Math.max(...all.map(s => s[s.length - 1].t));
@@ -139,13 +212,14 @@ export default function Charts() {
   // fixed compass scale.
   const scales = useMemo(() => {
     const out: Record<string, [number, number]> = {};
-    for (const m of active) {
-      const s = data[m];
-      const def = TRACES.find(tr => tr.metric === m);
+    for (const id of active) {
+      const def = traceOf(id);
+      const s = def && data[def.metric];
       if (!s || s.length === 0 || !def || def.mode === "dir") continue;
       const vals = traceValues(def, s);
       const key = displayUnit(def.unit);
-      const [lo, hi] = out[key] ?? [Infinity, -Infinity];
+      // Bars stand on zero.
+      const [lo, hi] = out[key] ?? (def.mode === "daily" ? [0, -Infinity] : [Infinity, -Infinity]);
       out[key] = [Math.min(lo, ...vals), Math.max(hi, ...vals)];
     }
     return out;
@@ -157,7 +231,7 @@ export default function Charts() {
   // Bucket actually returned, inferred from consecutive timestamps — this is
   // how the footer reports resolution honestly instead of claiming "raw".
   const bucketS = useMemo(() => {
-    for (const m of active) {
+    for (const m of metrics) {
       const s = data[m];
       if (s && s.length > 2) return s[1].t - s[0].t;
     }
@@ -191,15 +265,26 @@ export default function Charts() {
           ))}
         </div>
         <div className="ch-legend">
-          {TRACES.map(({ metric: m, label, colour }) => (
-            <button
-              key={m}
-              className={`ch-chip ${active.includes(m) ? "on" : ""}`}
-              style={active.includes(m) ? { borderColor: colour, color: colour } : undefined}
-              onClick={() => toggle(m)}
-            >
-              <span className="ch-swatch" style={{ background: colour }} />{label}
-            </button>
+          {CHIP_ROWS.map((groups, r) => (
+            <div key={r} className="ch-chip-row">
+              {groups.map(ids => (
+              <div key={ids[0]} className="ch-group">
+              {ids.map(m => traceOf(m)).filter((tr): tr is Trace => !!tr).map(tr => {
+                const m = traceId(tr), on = active.includes(m);
+                return (
+                  <button
+                    key={m}
+                    className={`ch-chip ${on ? "on" : ""}`}
+                    style={on ? { borderColor: tr.colour, color: tr.colour } : undefined}
+                    onClick={() => toggle(m)}
+                  >
+                    <span className="ch-swatch" style={{ background: tr.colour }} />{tr.label}
+                  </button>
+                );
+              })}
+              </div>
+              ))}
+            </div>
           ))}
         </div>
       </div>
@@ -227,8 +312,8 @@ export default function Charts() {
           ))}
 
           {active.map(m => {
-            const s = data[m];
-            const def = TRACES.find(tr => tr.metric === m);
+            const def = traceOf(m);
+            const s = def && data[def.metric];
             if (!s || s.length === 0 || !def) return null;
             const vals = traceValues(def, s);
             const [lo, hi] = def.mode === "dir" ? [0, 360] : scales[displayUnit(def.unit)];
@@ -237,6 +322,22 @@ export default function Charts() {
             // sit welded to the frame edge.
             const y = (v: number) =>
               PT + (1 - (v - lo) / span) * (H - PT - PB) * 0.88 + (H - PT - PB) * 0.06;
+            if (def.mode === "daily" && view) {
+              const uk = unitFactor(def.unit);
+              const left = x(view.t0), right = x(view.t1);
+              return (
+                <g key={m} fill={def.colour} fillOpacity={0.55} stroke={def.colour} strokeWidth={1}>
+                  {dayBars(s).map(b => {
+                    const x0 = Math.max(left, x(b.start)), x1 = Math.min(right, x(b.end));
+                    const gap = Math.min(2, (x1 - x0) * 0.15);
+                    const top = y(b.total * uk), base = y(lo);
+                    if (x1 - x0 - 2 * gap <= 0) return null;
+                    return <rect key={b.start} x={x0 + gap} width={x1 - x0 - 2 * gap}
+                                 y={Math.min(top, base)} height={Math.abs(base - top)} />;
+                  })}
+                </g>
+              );
+            }
             if (def.mode === "dir")
               return (
                 <g key={m} fill={def.colour}>
@@ -266,8 +367,8 @@ export default function Charts() {
 
       <div className="ch-readout">
         {active.map(m => {
-          const s = data[m];
-          const def = TRACES.find(tr => tr.metric === m);
+          const def = traceOf(m);
+          const s = def && data[def.metric];
           if (!s || s.length === 0 || !def) return null;
           const unit = displayUnit(def.unit);
           const vals = traceValues(def, s);
@@ -289,6 +390,7 @@ export default function Charts() {
               <span className="ch-stat-range">
                 {def.mode === "dir" ? "bearing"
                   : def.mode === "total" ? "since window start"
+                  : def.mode === "daily" ? `per day · wettest ${Math.max(...vals).toFixed(def.digits)}`
                   : `${Math.min(...vals).toFixed(def.digits)} – ${Math.max(...vals).toFixed(def.digits)}`}
               </span>
             </div>
