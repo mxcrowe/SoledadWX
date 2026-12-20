@@ -93,7 +93,10 @@ while for context, then prune). Newest context at the bottom of each item.
   clear-sky ratio). Document this in ARCHITECTURE.md alongside the unit-quirks
   section. *(Found Jul 8 2026; see scratchpad/solar_decay.py.)*
 
-- [ ] **Wind Run from rollups is `avg x 24` — fragile on unevenly-sampled days.**
+- [x] **Wind Run from rollups is `avg x 24` — fragile on unevenly-sampled days.**
+  **Done 2026-12-20:** the Analyst now uses `db::wind_run` as well (`range_wind_run`),
+  between true local midnights, and shows nautical miles like every other page.
+  November 2026: 2,723 mi, against 2,891 from the old formula (Volta's audit).
   **Partly fixed 2026-10-26:** Synopsis by Period now integrates wind run over time
   (`db::wind_run`, trapezoidal, gaps over 30 min not bridged) and reproduces Cumulus's
   July 2010 figure to 0.02% (911.0 vs 911.2 nm). `db::range_stats` (the Analyst) still
@@ -600,10 +603,58 @@ The move shrank SoledadWX from ~19 GB to 4.2 GB. ~90% of that was one folder.
 
 ## Security / hygiene
 
-- [ ] **Ambient app key logged in cleartext.** `src-tauri/src/lib.rs` `println!`s
+- [x] **Ambient app key logged in cleartext.** `src-tauri/src/lib.rs` `println!`s
   the full WebSocket URL including `applicationKey` on every connect (shows up in
   the dev console and background-task logs). Redact the key in that log line.
   Low risk (local only) but sloppy. *(Spotted Jul 8 2026.)*
+  **Done 2026-12-20** (Volta's security pass, seq 1623): the log line names the host
+  only, and backfill prints reqwest errors `without_url()`, since those URLs carry
+  both keys. Same pass: `.env` has its own ACL (Morpheus, SYSTEM, Administrators);
+  CSP set, opener plugin removed; dashboard queries open the Archive read-only;
+  `url` 2.5.9, `rustls-webpki` 0.103.17; missing keys no longer panic the live task.
+
+- [ ] **Authenticated Users can modify the Archive and the Monitor exe.** Inherited
+  from the root of D:, so every project and agent seat has it, including the two
+  Codex sandbox accounts. Not changed here: it is machine-wide, so it is a
+  CloudForest question for Aletheia and Michael. *(Volta, seq 1623, 2026-12-20.)*
+
+- [ ] **Live readings are written before any range or clock check.**
+  `Recorder.record` inserts whatever the packet deserialized to; QC runs later, on
+  rollups. Keep the raw-data doctrine: flag rather than drop (a quality_periods row
+  or a rejected-reading log), and refuse only timestamps far from now. *(Volta.)*
+
+- [ ] **Foreign keys declared, not enforced** (`PRAGMA foreign_keys` is off). No
+  orphans today. Turning it on per connection is cheap; check the importers first.
+
+- [ ] **No cargo-audit here.** Install it (`cargo install cargo-audit`) so RustSec
+  advisories show up the way `npm audit` does for the frontend.
+
+## Consistency audit, 20 Dec 2026 (Volta, seq 1625) — still open
+
+Fixed the same day: Records wettest month and year (summed from daily rain; 2010
+at 21.32 in and January 2010 at 7.16 in were invisible), the Analyst end date
+(now inclusive, as on the Synopsis), its default end date (local, not UTC), its
+axis labels (the UTC-midnight key read in UTC), and its wind run (above).
+
+- [ ] **Analyst min, max and average read the raw rollup columns.** Records and
+  Synopsis headline the quality-checked ones (`qc_*`). Decide whether the Analyst
+  shows QC with raw beside it, as Records does.
+- [ ] **Console stats ignore source priority.** Averages, trends, sparklines and
+  today/yesterday extremes read every observation in the window; Charts resolve
+  priority. Mostly REST filling live-stream holes, and the two agree at the seams.
+- [ ] **Rollups still include the midnight-stamped daily rain total.** Console and
+  Charts drop it; rollups don't. No day since Aug 2025 took its max from that stamp,
+  but a dry day after a wet midnight would show yesterday's total.
+- [ ] **Sun up / Sun down keys off solar > 10 W/m².** `astro.ts` already computes
+  solar altitude; use it.
+- [ ] **Yesterday's wind run multiplies by 24 h** (`day_compare`), wrong the day after
+  a DST change (23 or 25 h). Use the real midnight-to-midnight length, or `wind_run`.
+- [ ] **Smaller:** wind join without source (A6, 16 Aug 2025 has 120 cross-source
+  pairs); wind rose has no upper time bound (A7); trend is a raw difference (A8);
+  `cardinal()` duplicated in `DayYest.tsx` (A15).
+- [ ] **Stale documents:** README.md (May–July archive, Analyst "not built"),
+  ARCHITECTURE.md (Analyst not started, amb_ws preferred, a `quality_flag` column),
+  `data/DATA_REPORT.md` (7 Jul 2026 validation). Refresh or mark as historical.
 
 ---
 

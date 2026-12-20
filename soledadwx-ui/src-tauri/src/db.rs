@@ -385,7 +385,7 @@ pub struct DbStatus {
 }
 
 pub fn status() -> Result<DbStatus, rusqlite::Error> {
-    let conn = Connection::open(db_path())?;
+    let conn = open_read()?;
     // Local midnight -> UTC epoch. Station and app share a timezone.
     let midnight_local = chrono::Local::now()
         .date_naive()
@@ -465,7 +465,8 @@ pub struct RangeStats {
     pub avg_value: f64,
     pub n_samples: i64,
     pub days_covered: i64,
-    /// Only for windspeedmph: sum over days of (daily avg mph x 24 h) = miles.
+    /// Only for windspeedmph: trapezoidal wind run over the canonical record
+    /// (statute miles; the page shows nautical), the Synopsis formula.
     pub wind_run_mi: Option<f64>,
 }
 
@@ -484,7 +485,7 @@ fn parse_day(s: &str) -> Result<i64, String> {
 
 /// Daily series from rollups (fast path; the Analyst always charts days+).
 pub fn series_daily(metric: &str, start: &str, end: &str) -> Result<Vec<SeriesPoint>, String> {
-    let conn = Connection::open(db_path()).map_err(|e| e.to_string())?;
+    let conn = open_read().map_err(|e| e.to_string())?;
     let (a, b) = (parse_day(start)?, parse_day(end)?);
     let mut stmt = conn
         .prepare(
@@ -514,13 +515,13 @@ pub fn series_daily(metric: &str, start: &str, end: &str) -> Result<Vec<SeriesPo
 }
 
 pub fn range_stats(metric: &str, start: &str, end: &str) -> Result<RangeStats, String> {
-    let conn = Connection::open(db_path()).map_err(|e| e.to_string())?;
+    let conn = open_read().map_err(|e| e.to_string())?;
     let (a, b) = (parse_day(start)?, parse_day(end)?);
     let row = conn
         .query_row(
             "SELECT MIN(r.min_value), MAX(r.max_value),
                     SUM(r.avg_value * r.n_samples) / SUM(r.n_samples),
-                    SUM(r.n_samples), COUNT(*), SUM(r.avg_value * 24.0)
+                    SUM(r.n_samples), COUNT(*)
              FROM daily_rollups r
              JOIN metrics m ON m.id = r.metric_id
              WHERE m.name = ?1
@@ -534,12 +535,11 @@ pub fn range_stats(metric: &str, start: &str, end: &str) -> Result<RangeStats, S
                     r.get::<_, Option<f64>>(2)?,
                     r.get::<_, Option<i64>>(3)?,
                     r.get::<_, i64>(4)?,
-                    r.get::<_, Option<f64>>(5)?,
                 ))
             },
         )
         .map_err(|e| e.to_string())?;
-    let (min_v, max_v, avg_v, n, days, wind_run) = row;
+    let (min_v, max_v, avg_v, n, days) = row;
     let (min_v, max_v) = (min_v.ok_or("no data in range")?, max_v.ok_or("no data")?);
 
     let ts_of = |col: &str, val: f64| -> i64 {
@@ -566,8 +566,18 @@ pub fn range_stats(metric: &str, start: &str, end: &str) -> Result<RangeStats, S
         avg_value: avg_v.unwrap_or(0.0),
         n_samples: n.unwrap_or(0),
         days_covered: days,
-        wind_run_mi: if metric == "windspeedmph" { wind_run } else { None },
+        wind_run_mi: if metric == "windspeedmph" { range_wind_run(&conn, start, end)? } else { None },
     })
+}
+
+/// Wind run over the Analyst range [start, end), between true local midnights:
+/// the same trapezoid and gap rule as the Synopsis, replacing the old
+/// sum of (daily average x 24 h) (Volta's audit, 2026-12-20).
+fn range_wind_run(conn: &Connection, start: &str, end: &str) -> Result<Option<f64>, String> {
+    let day = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|e| e.to_string());
+    let (a, b) = (local_midnight(day(start)?)?, local_midnight(day(end)?)?);
+    let run = wind_run(conn, a, b).map_err(|e| e.to_string())?;
+    Ok(run.map(|(miles, _hours)| miles))
 }
 
 // ---------- Console page queries ----------
@@ -634,6 +644,16 @@ fn solar_energy_kwh(conn: &Connection, a: i64, b: i64) -> Option<f64> {
         }
     }
     Some(joules / 3.6e6) // J/m² → kWh/m²
+}
+
+/// The dashboard's queries open the Archive read-only, so a mistake in one can
+/// never write (Volta's review, 2026-12-20). Writers (the Recorder, rollup
+/// refresh, backfill) open it read-write on their own.
+fn open_read() -> Result<Connection, rusqlite::Error> {
+    Connection::open_with_flags(
+        db_path(),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
 }
 
 fn local_midnight_epoch(days_back: i64) -> i64 {
@@ -712,7 +732,7 @@ fn trend_per_hour(conn: &Connection, metric: &str, now: i64) -> Option<f64> {
 }
 
 pub fn console_stats() -> Result<ConsoleStats, rusqlite::Error> {
-    let conn = Connection::open(db_path())?;
+    let conn = open_read()?;
     let now = chrono::Utc::now().timestamp();
     let mid0 = local_midnight_epoch(0);
     let mid1 = local_midnight_epoch(1);
@@ -859,7 +879,7 @@ fn dominant_dir(conn: &Connection, a: i64, b: i64) -> Option<f64> {
 }
 
 pub fn day_compare() -> Result<DayCompare, rusqlite::Error> {
-    let conn = Connection::open(db_path())?;
+    let conn = open_read()?;
     let now = chrono::Utc::now().timestamp();
     let mid0 = local_midnight_epoch(0);
     let mid1 = local_midnight_epoch(1);
@@ -905,7 +925,7 @@ pub struct WindRose {
 }
 
 pub fn wind_rose(hours: i64) -> Result<WindRose, rusqlite::Error> {
-    let conn = Connection::open(db_path())?;
+    let conn = open_read()?;
     let since = chrono::Utc::now().timestamp() - hours * 3600;
     let mut counts = vec![vec![0u32; 6]; 16];
     let (mut total, mut calm) = (0u32, 0u32);
@@ -946,7 +966,7 @@ pub fn wind_rose(hours: i64) -> Result<WindRose, rusqlite::Error> {
 /// Hourly series over the last N hours, straight from observations
 /// (bounded scan; used for the dashboard chart thumbnails).
 pub fn series_hours(metric: &str, hours: i64) -> Result<Vec<SeriesPoint>, String> {
-    let conn = Connection::open(db_path()).map_err(|e| e.to_string())?;
+    let conn = open_read().map_err(|e| e.to_string())?;
     let since = chrono::Utc::now().timestamp() - hours * 3600;
     let mut stmt = conn
         .prepare(
@@ -1027,7 +1047,7 @@ pub fn series_window(
     end_ts: i64,
     max_points: i64,
 ) -> Result<Vec<SeriesPoint>, String> {
-    let conn = Connection::open(db_path()).map_err(|e| e.to_string())?;
+    let conn = open_read().map_err(|e| e.to_string())?;
     let span = (end_ts - start_ts).max(1);
     let cap = max_points.clamp(50, 20_000);
     // Snap to a human-legible bucket rather than an arbitrary quotient — a
@@ -1451,6 +1471,30 @@ fn inst_row(conn: &Connection, label: &str, metric: &str, unit: &str, max: bool)
     })
 }
 
+/// The wettest calendar month (`chars` = 7, "YYYY-MM") or year (4, "YYYY"):
+/// the sum of each day's rain over the period. `when_day` carries the period.
+fn period_rain_row(conn: &Connection, label: &str, chars: i64) -> Option<RecordRow> {
+    let wettest = |col: &str| -> Option<(f64, String)> {
+        conn.query_row(
+            &format!(
+                "SELECT SUM(r.{col}) AS v, substr(r.day_local, 1, ?1) AS k FROM daily_rollups r
+                 WHERE r.metric_id = (SELECT id FROM metrics WHERE name = 'dailyrainin')
+                 GROUP BY k HAVING v IS NOT NULL ORDER BY v DESC, k LIMIT 1"
+            ),
+            [chars],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .ok()
+    };
+    let (v, k) = wettest("qc_max")?;
+    let raw = differs(v, wettest("max_value"));
+    let (raw_value, raw_when_day) = raw.map_or((None, None), |(rv, rd)| (Some(rv), Some(rd)));
+    Some(RecordRow {
+        label: label.into(), value: v, unit: "in".into(), when_ts: None, when_day: Some(k),
+        raw_value, raw_when_ts: None, raw_when_day,
+    })
+}
+
 fn day_row(conn: &Connection, label: &str, metric: &str, expr: &str, unit: &str, max: bool) -> Option<RecordRow> {
     let (v, d) = day_ext(conn, metric, expr, max, Basis::Qc, &Within::ALL)?;
     let raw = differs(v, day_ext(conn, metric, expr, max, Basis::Raw, &Within::ALL));
@@ -1462,7 +1506,7 @@ fn day_row(conn: &Connection, label: &str, metric: &str, expr: &str, unit: &str,
 }
 
 pub fn records() -> Result<Vec<RecordCategory>, rusqlite::Error> {
-    let conn = Connection::open(db_path())?;
+    let conn = open_read()?;
     let mut cats: Vec<RecordCategory> = Vec::new();
 
     let temperature = [
@@ -1507,8 +1551,11 @@ pub fn records() -> Result<Vec<RecordCategory>, rusqlite::Error> {
         .into_iter()
         .flatten()
         .max_by(|x, y| x.value.total_cmp(&y.value)),
-        day_row(&conn, "Wettest month", "monthlyrainin", "r.qc_max", "in", true),
-        day_row(&conn, "Wettest year", "yearlyrainin", "r.qc_max", "in", true),
+        // Summed from each day's rain, not read from the station's month and
+        // year counters: Cumulus and WU never stored those, so 2010 (the
+        // wettest year on record) was invisible (Volta's audit, 2026-12-20).
+        period_rain_row(&conn, "Wettest month", 7),
+        period_rain_row(&conn, "Wettest year", 4),
     ];
     cats.push(RecordCategory { name: "Rainfall".into(), rows: rain.into_iter().flatten().collect() });
 
@@ -1621,7 +1668,7 @@ fn extremes_cell(conn: &Connection, measure: &Measure, within: &Within) -> Optio
 }
 
 pub fn extremes() -> Result<ExtremesReport, String> {
-    let conn = Connection::open(db_path()).map_err(|e| e.to_string())?;
+    let conn = open_read().map_err(|e| e.to_string())?;
     let (month_start, month_end, year_start, year_end, month): (String, String, String, String, String) = conn
         .query_row(
             "SELECT date('now', 'localtime', 'start of month'),
@@ -1814,12 +1861,13 @@ async fn fill_range(
                         break;
                     }
                     Err(e) => {
-                        println!("Backfill: parse failed: {e}");
+                        println!("Backfill: parse failed: {}", e.without_url());
                         break;
                     }
                 },
                 Err(e) => {
-                    println!("Backfill: fetch attempt {} failed ({e}); backing off", attempt + 1);
+                    // reqwest errors carry the request URL, and ours holds both keys: strip it.
+                    println!("Backfill: fetch attempt {} failed ({}); backing off", attempt + 1, e.without_url());
                     tokio::time::sleep(std::time::Duration::from_secs(2 * (attempt + 1))).await;
                 }
             }
@@ -1948,7 +1996,7 @@ pub async fn backfill(app: AppHandle) {
             Err(_) => return,
         },
         Err(e) => {
-            println!("Backfill: device list failed: {e}");
+            println!("Backfill: device list failed: {}", e.without_url());
             return;
         }
     };
@@ -2350,7 +2398,7 @@ pub fn synopsis(start: &str, end: &str) -> Result<Synopsis, String> {
     midnights.push(local_midnight(e)?);
     let (a_ts, b_ts) = (midnights[0], midnights[midnights.len() - 1]);
 
-    let conn = Connection::open(db_path()).map_err(|e| e.to_string())?;
+    let conn = open_read().map_err(|e| e.to_string())?;
     let db = |e: rusqlite::Error| e.to_string();
 
     let t = day_agg(&conn, "tempf", &a, &b).map_err(db)?;
@@ -2523,5 +2571,33 @@ mod extremes_tests {
                 assert!(!beats(v(&r.month_record), v(&r.all_time)), "{}: month record beats all time", r.label);
             }
         }
+    }
+
+    /// Volta's audit, 2026-12-20: wettest month and year come from daily rain,
+    /// and the Analyst wind run is the Synopsis trapezoid.
+    #[test]
+    #[ignore = "reads the live Archive"]
+    fn audit_fixes_hold() {
+        let cats = records().expect("records");
+        let row = |label: &str| {
+            cats.iter().flat_map(|c| &c.rows).find(|r| r.label == label)
+                .unwrap_or_else(|| panic!("no {label} row"))
+        };
+        let (m, y) = (row("Wettest month"), row("Wettest year"));
+        println!("wettest month {} {:?}, year {} {:?}", m.value, m.when_day, y.value, y.when_day);
+        assert_eq!(y.when_day.as_deref(), Some("2010"));
+        assert!((y.value - 21.32).abs() < 0.01, "2010 total {}", y.value);
+        assert_eq!(m.when_day.as_deref(), Some("2010-01"));
+        assert!((m.value - 7.16).abs() < 0.01, "Jan 2010 total {}", m.value);
+
+        let t = std::time::Instant::now();
+        let nov = range_stats("windspeedmph", "2026-11-01", "2026-12-01").expect("November wind");
+        let run = nov.wind_run_mi.expect("November wind run");
+        println!("Nov 2026 wind run {run:.0} mi in {:?}", t.elapsed());
+        assert!((run - 2723.0).abs() < 15.0, "November wind run {run}");
+
+        let t = std::time::Instant::now();
+        let all = range_stats("windspeedmph", "2009-09-06", "2026-12-21").expect("all wind");
+        println!("17-year wind run {:?} mi in {:?}", all.wind_run_mi, t.elapsed());
     }
 }

@@ -259,15 +259,20 @@ async fn day_compare() -> Result<db::DayCompare, String> {
 
 async fn run_websocket(app_handle: AppHandle, recorder: &mut Option<db::Recorder>) {
     dotenvy::dotenv().ok();
-    let api_key = env::var("AMBIENT_API_KEY").expect("AMBIENT_API_KEY must be set");
-    let app_key = env::var("AMBIENT_APP_KEY").expect("AMBIENT_APP_KEY must be set");
+    // Missing keys end this attempt quietly (the caller retries), as backfill
+    // does; they used to panic the task.
+    let (Ok(api_key), Ok(app_key)) = (env::var("AMBIENT_API_KEY"), env::var("AMBIENT_APP_KEY")) else {
+        println!("Ambient keys not set (AMBIENT_API_KEY / AMBIENT_APP_KEY); live feed idle.");
+        return;
+    };
 
     let ws_url = format!(
         "wss://rt2.ambientweather.net/?api=1&applicationKey={}&EIO=4&transport=websocket",
         app_key
     );
 
-    println!("Attempting direct WebSocket connection to: {}", ws_url);
+    // Never print the URL: it carries the application key (Volta's review, 2026-12-20).
+    println!("Attempting direct WebSocket connection to Ambient (rt2.ambientweather.net)...");
 
     match connect_async(&ws_url).await {
         Ok((ws_stream, _response)) => {
@@ -546,7 +551,6 @@ pub fn run() {
             });
             Ok(())
         })
-        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             greet, db_status, query_series, series_window, range_stats, console_stats, wind_rose, series_hours,
             records, day_compare, synopsis, extremes

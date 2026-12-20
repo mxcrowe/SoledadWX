@@ -8,7 +8,7 @@ import Charts from "./Charts";
 import Synopsis from "./Synopsis";
 import Extremes from "./Extremes";
 import Barograph from "./Barograph";
-import { displayUnit, fmtKt, unitFactor, WIND_UNIT } from "./units";
+import { displayUnit, fmtKt, MPH_TO_KT, unitFactor, WIND_UNIT } from "./units";
 import "./App.css";
 
 export interface WeatherReading {
@@ -99,11 +99,13 @@ function Chart({ series, unit }: { series: SeriesPoint[]; unit: string }) {
   const nx = Math.min(6, series.length);
   const xticks = Array.from({ length: nx }, (_, i) => t0 + ((t1 - t0) * i) / (nx - 1 || 1));
   const spanDays = (t1 - t0) / 86400;
+  // Each point is a civil-local date stamped at UTC midnight (a key, not an
+  // instant), so it is read back in UTC; local time showed the evening before.
   const fmtX = (t: number) => {
     const d = new Date(t * 1000);
     return spanDays > 700
       ? String(d.getUTCFullYear())
-      : d.toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+      : d.toLocaleDateString(undefined, { month: "short", year: "2-digit", timeZone: "UTC" });
   };
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="chart">
@@ -125,8 +127,17 @@ function Chart({ series, unit }: { series: SeriesPoint[]; unit: string }) {
   );
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const isoLocal = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const nextDay = (s: string) => {
+  const d = new Date(s + "T00:00:00");
+  d.setDate(d.getDate() + 1);
+  return isoLocal(d);
+};
+
 function Analyst() {
-  const today = new Date().toISOString().slice(0, 10);
+  // The local date: toISOString() gave the UTC one, which is tomorrow after 4 pm.
+  const today = isoLocal(new Date());
   const [metric, setMetric] = useState("tempf");
   const [start, setStart] = useState("2009-09-06");
   const [end, setEnd] = useState(today);
@@ -142,9 +153,12 @@ function Analyst() {
 
   const run = () => {
     setBusy(true); setErr(null);
+    // The backend's end is exclusive; the end date on screen is inclusive, as
+    // on the Synopsis.
+    const endExcl = nextDay(end);
     Promise.all([
-      invoke<SeriesPoint[]>("query_series", { metric, start, end }),
-      invoke<RangeStats>("range_stats", { metric, start, end }),
+      invoke<SeriesPoint[]>("query_series", { metric, start, end: endExcl }),
+      invoke<RangeStats>("range_stats", { metric, start, end: endExcl }),
     ])
       .then(([s, st]) => { setSeries(s); setStats(st); })
       .catch(e => { setErr(String(e)); setSeries(null); setStats(null); })
@@ -178,8 +192,8 @@ function Analyst() {
             <span className="when">{stats.n_samples.toLocaleString()} samples / {stats.days_covered.toLocaleString()} days</span></div>
           {stats.wind_run_mi != null && (
             <div className="stat"><span className="label">Wind run</span>
-              <span className="val">{Math.round(stats.wind_run_mi).toLocaleString()} mi</span>
-              <span className="when">Σ daily avg × 24 h</span></div>
+              <span className="val">{Math.round(stats.wind_run_mi * MPH_TO_KT).toLocaleString()} nm</span>
+              <span className="when">integrated over the record</span></div>
           )}
         </div>
       )}

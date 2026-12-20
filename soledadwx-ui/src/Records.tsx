@@ -26,6 +26,10 @@ const fmtWhen = (ts: number | null, day: string | null) => {
     return new Date(ts * 1000).toLocaleString(undefined, {
       hour: "numeric", minute: "2-digit", day: "numeric", month: "long", year: "numeric",
     });
+  // A month ("2010-01") or year ("2010") record carries just its period.
+  if (day && day.length === 4) return day;
+  if (day && day.length === 7)
+    return new Date(day + "-01T00:00:00").toLocaleDateString(undefined, { month: "long", year: "numeric" });
   if (day)
     return new Date(day + "T00:00:00").toLocaleDateString(undefined, {
       day: "numeric", month: "long", year: "numeric",
