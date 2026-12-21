@@ -655,11 +655,15 @@ axis labels (the UTC-midnight key read in UTC), and its wind run (above).
   days first: none changes, so no recompute was needed.
 - [x] **Sun up / Sun down keys off solar > 10 W/m².** `astro.ts` already computes
   solar altitude; use it. **Done 2026-12-20:** altitude above -0.833°.
-- [ ] **Yesterday's wind run multiplies by 24 h** (`day_compare`), wrong the day after
+- [x] **Yesterday's wind run multiplies by 24 h** (`day_compare`), wrong the day after
   a DST change (23 or 25 h). Use the real midnight-to-midnight length, or `wind_run`.
-- [ ] **Smaller:** wind join without source (A6, 16 Aug 2025 has 120 cross-source
+  **Done 2026-12-20:** real length, `(mid0 - mid1) / 3600`.
+- [x] **Smaller:** wind join without source (A6, 16 Aug 2025 has 120 cross-source
   pairs); wind rose has no upper time bound (A7); trend is a raw difference (A8);
   `cardinal()` duplicated in `DayYest.tsx` (A15).
+  **Done 2026-12-20:** A6 joins on `source_id` too (`dominant_dir`, `wind_rose`); A7
+  bounds the rose at now; A8 divides by the real gap between the two windows' mean
+  timestamps (no trend under 30 min apart); A15 imports `cardinal` from `astro.ts`.
 - [ ] **Stale documents:** README.md (May–July archive, Analyst "not built"),
   ARCHITECTURE.md (Analyst not started, amb_ws preferred, a `quality_flag` column),
   `data/DATA_REPORT.md` (7 Jul 2026 validation). Refresh or mark as historical.

@@ -722,22 +722,27 @@ fn max_rain_rate(conn: &Connection, a: i64, b: i64) -> Extreme {
     }
 }
 
-/// Trend per hour: avg of the last 15 min minus avg of minutes 60-75 ago.
+/// Trend per hour: the average of the last 15 min against the average of
+/// minutes 60-75 ago, divided by the real time between the two windows'
+/// samples (their mean timestamps), so "per hour" holds however sparse the
+/// readings are (July review A8).
 fn trend_per_hour(conn: &Connection, metric: &str, now: i64) -> Option<f64> {
-    let avg = |a: i64, b: i64| -> Option<f64> {
+    let avg = |a: i64, b: i64| -> Option<(f64, f64)> {
         conn.query_row(
-            "SELECT AVG(value) FROM observations
+            "SELECT AVG(value), AVG(ts_utc) FROM observations
              WHERE metric_id=(SELECT id FROM metrics WHERE name=?1)
                AND ts_utc >= ?2 AND ts_utc < ?3",
             rusqlite::params![metric, a, b],
-            |r| r.get(0),
+            |r| Ok(r.get::<_, Option<f64>>(0)?.zip(r.get::<_, Option<f64>>(1)?)),
         )
         .ok()
         .flatten()
     };
-    let recent = avg(now - 900, now)?;
-    let old = avg(now - 4500, now - 3600)?;
-    Some(recent - old)
+    let (recent, t_recent) = avg(now - 900, now)?;
+    let (old, t_old) = avg(now - 4500, now - 3600)?;
+    let gap = t_recent - t_old;
+    // The windows are 45-75 min apart; anything shorter is not a trend.
+    (gap >= 1800.0).then(|| (recent - old) / gap * 3600.0)
 }
 
 pub fn console_stats() -> Result<ConsoleStats, rusqlite::Error> {
@@ -860,7 +865,7 @@ fn dominant_dir(conn: &Connection, a: i64, b: i64) -> Option<f64> {
     let mut stmt = conn
         .prepare(
             "SELECT d.value, s.value FROM observations d
-             JOIN observations s ON s.ts_utc = d.ts_utc
+             JOIN observations s ON s.ts_utc = d.ts_utc AND s.source_id = d.source_id
              WHERE d.metric_id=(SELECT id FROM metrics WHERE name='winddir')
                AND s.metric_id=(SELECT id FROM metrics WHERE name='windspeedmph')
                AND d.ts_utc >= ?1 AND d.ts_utc < ?2",
@@ -915,7 +920,8 @@ pub fn day_compare() -> Result<DayCompare, rusqlite::Error> {
     Ok(DayCompare {
         metrics,
         wind_run_today: wind_run_for(&conn, mid0, now, hours_today),
-        wind_run_yest: wind_run_for(&conn, mid1, mid0, 24.0),
+        // Yesterday's real length: 23 or 25 hours on a DST change.
+        wind_run_yest: wind_run_for(&conn, mid1, mid0, (mid0 - mid1) as f64 / 3600.0),
         dom_dir_today: dominant_dir(&conn, mid0, now),
         dom_dir_yest: dominant_dir(&conn, mid1, mid0),
         solar_energy_today: solar_energy_kwh(&conn, mid0, now),
@@ -935,17 +941,18 @@ pub struct WindRose {
 
 pub fn wind_rose(hours: i64) -> Result<WindRose, rusqlite::Error> {
     let conn = open_read()?;
-    let since = chrono::Utc::now().timestamp() - hours * 3600;
+    let now = chrono::Utc::now().timestamp();
+    let since = now - hours * 3600;
     let mut counts = vec![vec![0u32; 6]; 16];
     let (mut total, mut calm) = (0u32, 0u32);
     let mut stmt = conn.prepare(
         "SELECT d.value, s.value FROM observations d
-         JOIN observations s ON s.ts_utc = d.ts_utc
+         JOIN observations s ON s.ts_utc = d.ts_utc AND s.source_id = d.source_id
            AND s.metric_id = (SELECT id FROM metrics WHERE name='windspeedmph')
          WHERE d.metric_id = (SELECT id FROM metrics WHERE name='winddir')
-           AND d.ts_utc >= ?1",
+           AND d.ts_utc >= ?1 AND d.ts_utc <= ?2",
     )?;
-    let rows = stmt.query_map([since], |r| Ok((r.get::<_, f64>(0)?, r.get::<_, f64>(1)?)))?;
+    let rows = stmt.query_map([since, now], |r| Ok((r.get::<_, f64>(0)?, r.get::<_, f64>(1)?)))?;
     // Bin edges are KNOTS (the station's display unit — see src/units.ts).
     // Observations are stored in mph, so convert first; the 20+ red band
     // therefore means 20 kt (~23 mph), which is what MXC intends by it.

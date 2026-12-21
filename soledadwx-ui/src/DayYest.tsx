@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { clearSkyEnergyKwh, SOLAR_CLEAR_CAPTURE } from "./astro";
+import { cardinal, clearSkyEnergyKwh, SOLAR_CLEAR_CAPTURE } from "./astro";
 import { toKt, WIND_RUN_UNIT, WIND_UNIT } from "./units";
 
 interface Extreme { value: number | null; ts: number | null }
@@ -20,11 +20,6 @@ interface DayCompare {
   solar_energy_yest: number | null;
 }
 
-const CARDINALS = [
-  "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
-  "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
-];
-const cardinal = (d: number) => CARDINALS[Math.round(d / 22.5) % 16];
 
 const fmtN = (v: number | null | undefined, dp = 1) =>
   v == null ? "--" : v.toFixed(dp);
