@@ -1,6 +1,6 @@
 # Micro-forecast: hyper-local forecasting for Mt Soledad
 
-**Status:** Stage 1 (home) of the Praxis lifecycle, 2026-12-20. Nothing has been built yet. The roadmap is next.
+**Status:** Stage 2 of the Praxis lifecycle: roadmap draft 1 is written, for Michael's read (2026-12-20). Nothing has been built yet.
 **Lead and orchestrator:** Fathom · **Owner:** Michael · **Praxis proctor:** Argus
 
 The Micro-forecast is the third pillar of SoledadWX, after the live instruments and the Archive. It is the reason the project was first called CumulusAI: an **agent-ready framework for forecasting Mt Soledad's weather** from the station's 17-year Archive together with public forecast data and models. It forecasts, keeps every forecast, and scores each one against what the station recorded, so we learn which forecasters, human, agent or model, actually know this hill.
@@ -13,7 +13,7 @@ The Micro-forecast is the third pillar of SoledadWX, after the live instruments 
 | The first forecast (the prototype) | `2026-12-20-first-forecast.md`: analogs plus NWS, with a scoring table to fill in |
 | **Process journal** (the case record for the playbook) | `docs/process-journal.md`, one dated entry per step |
 | Data sources, as checked | `docs/data-sources.md` |
-| Program roadmap (Ambition framework) | `docs/micro-forecast-roadmap-draft1-<date>.md`, not yet written |
+| Program roadmap (Ambition framework) | `docs/micro-forecast-roadmap-draft1-2026-12-20.md`, for Michael's read |
 | Where the team talks | Team Chat, the `soledadwx` room (Fathom orchestrates) |
 | The method | Praxis, `D:\Dev\Praxis\playbook\playbook.md` |
 | The page | Dashboard → Micro-forecast (a placeholder today) |
