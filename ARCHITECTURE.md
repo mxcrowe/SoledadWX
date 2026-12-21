@@ -1,6 +1,6 @@
 # SoledadWX — Vision & Architecture
 
-**Status:** Living document. Last updated 2026-09-22.
+**Status:** Living document. Last updated 2026-12-20.
 **Location:** Mount Soledad, La Jolla, CA (32.819° N, 117.241° W, 522 ft / 159 m)
 **Repo:** [github.com/mxcrowe/SoledadWX](https://github.com/mxcrowe/SoledadWX)
 
@@ -15,12 +15,12 @@ already says, not invented over it.
 |---|---|
 | **Monitor** | The always-on background process — tray icon, Recorder, Backfill, Watchdogs, Rollup refresher. Starts at login, survives the Dashboard closing, stops only via the tray's Quit. |
 | **Dashboard** | The window. The React app and all its pages. Built on demand, genuinely destroyed on close. |
-| **Archive** | The SQLite database. 26.5M observations, 2009→present. The thing everything else exists to protect. |
+| **Archive** | The SQLite database. 30.3M observations, 2009→present. The thing everything else exists to protect. |
 | **Recorder** | Inside the Monitor: writes live WebSocket readings (`db::Recorder`). |
 | **Backfill** | Inside the Monitor: REST catch-up for time the Monitor missed (`db::backfill`). |
 | **Watchdog** | Inside the Monitor: the two stall detectors on the WebSocket (`DATA_STALL_SECS`). |
 | **Rollup refresher** | Inside the Monitor: dirty-day recompute (`db::refresh_dirty_rollups`). |
-| **Scripts** | The Python side — importers, one-time corrections, `build_rollups.py`. |
+| **Scripts** | The Python side — importers, one-time corrections, `build_rollups.py`, `validate.py`. |
 
 Reads as: *"the Monitor kept recording while the Dashboard was closed"*;
 *"Backfill did not heal the Archive."*
@@ -42,12 +42,11 @@ instruments. Disambiguate every time.
 
 A desktop weather application for a single hyper-local weather station, designed to be both **mesmerizing** and **deep**:
 
-- **Mode 1 — The "Bermuda Fish Tank":** A photorealistic, skeuomorphic instrument panel inspired by classic analog barographs (brass, glass, drum-paper). Something you leave running on a monitor and just *enjoy*.
-- **Mode 2 — The "Analyst":** A modern, data-dense interface for deep-diving 17 years of historical data. Scrubbable charts, NOAA-style reports, classic calculations like Wind Run.
-- **Mode 3 — The "Oracle" (capstone):** Hyper-local AI forecasting trained on the full historical archive. Not generic grid weather — predictions tuned to *this exact spot* on Mount Soledad.
+- **Mode 1 — The "Bermuda Fish Tank":** A photorealistic, skeuomorphic instrument panel inspired by classic analog barographs (brass, glass, drum-paper). Something you leave running on a monitor and just *enjoy*. *Today: the Console's watch dials and the Barograph page.*
+- **Mode 2 — The "Analyst":** A modern, data-dense interface for deep-diving 17 years of historical data. Scrubbable charts, NOAA-style reports, classic calculations like Wind Run. *Today: Charts, Records, Synopsis, Analyze & Compare, Soledad Extremes.*
+- **Mode 3 — The "Oracle" (capstone):** Hyper-local AI forecasting trained on the full historical archive. Not generic grid weather — predictions tuned to *this exact spot* on Mount Soledad. *Not started; the Micro-forecast page is its placeholder.*
 
-The motivation: existing weather-station software is uniformly poor. Cumulus by Sandysoft was the gold standard, but it is unsupported and incompatible with the current station hardware. 
-SoledadWX is its spiritual successor, modernized and AI-augmented.
+The motivation: existing weather-station software is uniformly poor. Cumulus by Sandysoft was the gold standard, but it is unsupported and incompatible with the current station hardware. SoledadWX is its successor. The mission moved from "replicate Cumulus" to "beat Cumulus" on 8 Jul 2026.
 
 ---
 
@@ -55,98 +54,98 @@ SoledadWX is its spiritual successor, modernized and AI-augmented.
 
 | Layer | Technology | Why |
 |---|---|---|
-| Frontend | **Tauri + React (TypeScript)** | Web rendering (SVG/Canvas/CSS) is the best toolkit available for the photorealistic gauge aesthetic. Tauri keeps the binary small and uses the OS native webview rather than bundling Chromium (unlike Electron). |
-| Backend | **Rust** (via Tauri) | Owns the WebSocket connection, SQLite, importers, and any heavy data work. Single statically-linked binary, no runtime to ship. |
-| AI / ML | **Python sidecar** (Phase 5+) | Python remains the lingua franca of ML. Run as a subprocess; communicate over stdio or a local socket. Used only when the Oracle phase needs it — not a dependency for the dashboard. |
-| Storage | **SQLite** | Embedded, file-based, fast for the data volumes involved (~few million rows lifetime). No server to administer. |
+| Dashboard | **Tauri 2 + React 19 (TypeScript), Vite 7, three.js** | Web rendering (SVG/Canvas/CSS/WebGL) is the best toolkit for the photorealistic aesthetic. Tauri uses the OS webview rather than bundling Chromium. |
+| Monitor / backend | **Rust** (via Tauri) | Owns the WebSocket, the Archive, Backfill and every Dashboard query. One binary, no runtime to ship. |
+| Art | **Blender** | Dial faces, hands and the Barograph model are rendered or baked in Blender; the code moves the live parts. |
+| Scripts | **Python** | Importers, rescues, one-time corrections, validation. `scripts/wxdb.py` is the schema authority. |
+| AI / ML | **Python sidecar** (planned) | Only when the Oracle needs it; not a Dashboard dependency. |
+| Storage | **SQLite** (WAL) | Embedded, file-based, fast enough for 30M rows with daily rollups. No server. |
 
-### What's already built
+### 2.1 What runs today
 
-- `soledadwx-ui/src-tauri/src/lib.rs` — working AmbientWeather Socket.IO/WebSocket client in Rust with auto-reconnect and ping/pong handling. Deserializes into a typed `AmbientReading` and emits events to the frontend.
-- `soledadwx-ui/src/App.tsx` — minimal "telemetry firehose" React UI displaying live values in a 20-tile grid.
-- `soledadwx-ui/src-tauri/.env` — Ambient API + Application keys.
-
-This is a working **tracer bullet**: end-to-end live data flow, no persistence, no aesthetics.
+- **Monitor** (`src-tauri/src/lib.rs`): tray icon, single-instance guard, starts at login from a shortcut to `bin\soledadwx-ui.exe`. Ambient Socket.IO WebSocket with two Watchdogs and auto-reconnect. Backfill at start, every 30 minutes, and after every reconnect (the Monitor survives sleep, so it must look for the holes sleep leaves). Rollup refresh every five minutes.
+- **Archive access** (`src-tauri/src/db.rs`): the Recorder, Backfill and the Rollup refresher open the Archive read-write but never create it. Every Dashboard query opens it read-only.
+- **Dashboard** (`src/`): eleven pages in `NAV`; nine are built (see README). It loads only local assets, under a content security policy, with `core:default` as its only capability.
 
 ---
 
-## 3. The Data Architecture (the real challenge)
+## 3. The Data Architecture
 
-Source-of-truth is **a function of time period, not of source identity**. Different sources own different slices of the timeline. 
-The architecture must accept this as a first-class concern.
+Source of truth is **a function of time period, not of source identity**. Different sources own different slices of the timeline, and the architecture treats that as a first-class concern.
 
 ### 3.1 Source inventory
 
-| Period | Station | Source | Format | Quality | Status |
-|---|---|---|---|---|---|
-| 2009-09 → 2018-08 | Zephyr (Fine Offset clone) | Cumulus dayfiles + monthly logs | Plain text | ★★★★★ on-site, native | Confirmed solid via Cumulus app |
-| 2018-08 → 2020-04-18 | (off-site) | **KSAN METAR** climatological records | NOAA/NCEI CSV, hourly | ★★ off-site (San Diego Airport, not Mt Soledad) | Planned gap-fill |
-| 2020-04-19 → 2025-08-16 22:11 UTC | WS-1002-WiFi | `HP2000-history.mdb` | MS Access, 5-min, **metric ×10** scaled ints, 21 columns, 294,488 rows | ★★★★★ on-site, 5-min | Verified readable via ODBC |
-| 2025-08-16 14:16 UTC → 2026-05-10 | WS-1002-WiFi | AmbientWeather REST (rescued) | JSON, imperial, 5-min | ★★★★★ on-site, 5-min | Rescued: 267 pages / ~76,548 records / 47 MB in `Legacy/AmbientWeather-Rescue/` |
-| WS-1002 era (subset) | WS-1002-WiFi | On-device SD card | Unknown format/depth | TBD | Confirmed working in-station; depth pending physical pull |
-| Live → ∞ | WS-1002-WiFi | AmbientWeather WebSocket (Socket.IO) | JSON, real-time, imperial | ★★★★★ | Implemented in Rust (`soledadwx-ui/src-tauri/src/lib.rs`) |
-| Future | Station #3 (TBD) | TBD | TBD | TBD | Architecture must accommodate |
+| Kind | Station | Covers | Notes |
+|---|---|---|---|
+| `cumulus_log` | Zephyr (Fine Offset clone), on site | 2009-09-06 → 2018-08-28 | Cumulus monthly logs and dayfiles. Wind was logged in **knots**; converted to mph on 24 Jul 2026. |
+| `wu_pws` | KCALAJOL6, the same roof | 2014-06 → 2026-09 | Weather Underground copy of the on-site station. Primary for 2018-09 → 2020-04, when no local logger survives. |
+| `mdb` | WS-1002-WiFi, on site | 2020-04-20 → 2025-08-16 22:11 UTC | EasyWeatherIP `HP2000-history.mdb`; metric ×10 integers, converted on import. |
+| `amb_rest` | WS-1002-WiFi | 2025-08-16 14:16 UTC → present | Ambient REST. The original rescue, then the Monitor's Backfill. |
+| `amb_ws` | WS-1002-WiFi | 2026-07-06 → present | Ambient WebSocket, written live by the Recorder. |
+| `wu_ksandi84`, `wu_ksandi354`, `wu_ksandi4366` | Neighbour PWS, about 1–1.5 km | Gap-fill windows | Rank below every on-site source. Labeled as proxy wherever they reach a figure. |
+| `msdsd` | MSDSD (Synoptic) | 2011 → 2026 | Neighbour; gap-fill in 2018–2020. |
+| `ksan_metar`, `sdcard` | — | — | Dead ends: KSAN is an off-site sea-level airport (rejected); the WS-1002 SD card was empty. |
 
-### 3.2 Overlap zones (gold)
+### 3.2 Overlap zones
 
-Where two sources cover the same period independently, they validate each other:
+Where two sources cover the same period, they validate each other. The founding case is **16 Aug 2025, 14:16 → 22:11 UTC**, when EasyWeatherIP died the same day the station was connected to Ambient. MDB and Ambient agree to 0.06 °F in temperature and 0.005 inHg in pressure (`data/DATA_REPORT.md` §3).
 
-- **2025-08-16, ~14:16 → ~22:11 UTC (~8 hours):** MDB ∩ AmbientWeather REST. Small window, but enough to validate MDB unit conversion (×10 metric → imperial), detect clock drift between the device's local logger and Ambient's cloud timestamps, and confirm sample-rate alignment.
-- **The handoff itself is a story:** EasyWeatherIP died on Aug 16, 2025 (last MDB record at 22:11 UTC); the same day, the user connected the WS-1002 to AmbientWeather (first cloud record at 14:16 UTC) — almost certainly *because* the local logger had failed. The two sources butt up against each other on the same day with no visible data loss at the seam.
-- **(future) AmbientWeather REST ∩ SD card:** likely overlap exists once the SD card is pulled and characterized. If the card covers any of the 2018-2020 gap, the KSAN gap-fill becomes a fallback rather than the primary source for that period.
-
-### 3.3 The three-layer model
-
-The schema separates **what** was observed from **who** observed it from **what we believe is true**:
-
-#### Sources (provenance inventory)
-```
-sources(id, name, station_id, kind, path_or_url,
-        native_sample_rate, time_range_start, time_range_end,
-        ingested_at, notes)
-```
-`kind` ∈ {`cumulus_log`, `mdb`, `amb_rest`, `amb_ws`, `sdcard`, `nws_backfill`, ...}
-
-#### Observations (raw, multi-source, native resolution)
-```
-observations(source_id, timestamp_utc, metric, value,
-             raw_json (optional), quality_flag)
-```
-- **Long format** (one row per metric per timestamp): handles divergent metric sets across sources without schema churn. Wide-format would be a refactor nightmare.
-- **Native resolution preserved.** No resampling on ingest. A 30-second WebSocket reading and a 5-minute MDB reading both go in raw. Resampling is a derived view.
-- Indexed on `(metric, timestamp_utc)` for query speed and on `(source_id, timestamp_utc)` for provenance lookups.
-
-#### Canonical view (derived, "best known truth")
-Not a stored table — a **materialized view** or stored function that resolves each `(metric, timestamp)` request using a **time-period priority map**:
+### 3.3 Schema (as built)
 
 ```
-2009-09 → 2018-08:           prefer cumulus_log
-2018-08 → 2020-04-18:        prefer sdcard (if recovered), fallback ksan_metar
-2020-04-19 → 2025-08-16 22Z: prefer mdb
-2025-08-16 14-22Z:           OVERLAP — keep both, prefer mdb
-2025-08-16 22Z → 2026-05-10: prefer amb_rest
-2026-05-10 → now:            prefer amb_ws (live), backfill amb_rest
+sources(id, kind, name, station, path_or_url, sample_rate, notes)
+metrics(id, name, unit, label)                      -- 27 metrics
+observations(metric_id, ts_utc, source_id, value)   -- long format, native resolution
+source_priority(period_start, period_end, source_kind, rank)
+daily_rollups(metric_id, day_local, avg_value, min_value, max_value, n_samples,
+              ts_min, ts_max, qc_min, qc_max, qc_ts_min, qc_ts_max, n_rejected)
+rollup_dirty(day_local)                             -- filled by triggers on observations
+quality_periods(metric, source_kind, period_start, period_end, reason, charts_fallback)
+daily_summaries(...)                                -- Cumulus dayfile records, incl. wind run
+data_corrections(name, applied_at, note)            -- one row per correction script run
+backfill_attempts(gap_start, gap_end, last_attempt, attempts, rows_gained)
+canonical_observations                              -- VIEW: one reading per (metric, ts) by priority
 ```
 
-The priority map is **data, not code** — a config table or YAML. When new information arrives (SD card pulled, station #3 added, gap discovered), you update one row, not the importer.
+- **Long format.** One row per metric per timestamp handles divergent metric sets without schema churn. The primary key is `(metric_id, ts_utc, source_id)`, and inserts are `INSERT OR IGNORE`, so every importer and Backfill is idempotent.
+- **Native resolution preserved.** No resampling on ingest.
+- **Raw data is kept.** Bad readings are not deleted. They are fenced by `quality_periods` and by the QC limits in the rollups, and the raw value stays visible beside the quality-checked one on Records.
+- There is no per-row `quality_flag` column (the July 2026 plan had one). Quality lives on the rollups and in `quality_periods`.
+- Foreign keys are declared but not enforced (see BACKLOG).
 
-### 3.4 Resampling and units
+### 3.4 Canonical resolution — the priority table
 
-- **Native resolution preserved in `observations`.** Every reading kept at the rate the source recorded it.
-- **Analyst UI queries through a resampler** that takes `(metric, time_range, target_resolution)` and aggregates on demand using SQL window functions. SQLite is fast enough for this; if it isn't, DuckDB drops in cleanly.
-- **Units normalized to imperial on ingest** (project preference; matches user's existing mental model and the AmbientWeather native format). The MDB importer's main job is the metric-×10 → imperial conversion. Raw values may be retained in `raw_json`.
-- **Sentinel-value detection:** the MDB uses values like `255` for "no data" in some columns. Importers map these to `NULL`.
+Priority is **data, not code**: `source_priority` rows, rank 1 first. As of December 2026:
 
-### 3.5 Importers vs. resolver — separate concerns
+| Period | Rank order |
+|---|---|
+| 2009-09 → 2018-09 | `cumulus_log`, `wu_pws` (from 2012-11), `wu_ksandi354`, `wu_ksandi4366`, `wu_ksandi84` |
+| 2018-09 → 2020-04-19 | `wu_pws`, `wu_ksandi4366`, `msdsd` |
+| 2020-04-19 → 2025-08-17 | `mdb`, `amb_rest`, `wu_pws` |
+| 2025-08-17 → now | `amb_rest`, `amb_ws`, `wu_ksandi354`, `wu_ksandi4366` |
 
-- **Importer:** per-source. Knows the wire format, the units, the quirks. Outputs into `observations`. One importer per `kind`.
-- **Resolver:** source-agnostic. Reads the priority map and the observations and returns the canonical view. Swappable independently of any importer.
+Since 17 Aug 2025, REST outranks the WebSocket. They carry the same station's readings, and REST is the steadier five-minute record. The WebSocket fills between REST points and covers the present.
 
-This separation is what makes adding station #3 (or recovering the SD card) cheap.
+Resolution happens in SQL (`ROW_NUMBER() OVER (PARTITION BY metric, ts ORDER BY rank)`), in the `canonical_observations` view, the rollup builder, Charts, and the Synopsis. The Console's live statistics do not resolve priority yet (BACKLOG).
 
-### 3.6 External / forecast data (Phase 5 prep)
+### 3.5 Days, units and rollups
 
-Same `observations` table, additional `kind` values (e.g., `nws_forecast`, `open_meteo`, `metar_kmyf`). The priority map decides whether external sources are eligible for the canonical view (e.g., gap-fill only) or never preferred over station data.
+- **Days are civil local days** (America/Los_Angeles), midnight to midnight. DST days are 23 or 25 hours long, computed from real local midnights.
+- **Daily rain runs from just after midnight through the next midnight.** The total stamped at 00:00 belongs to the day that just ended. Console, Charts, rollups and the Records all follow this rule.
+- **Units are stored imperial**: °F, %, inHg, mph, inches, W/m². **Wind is displayed in knots, and wind run in nautical miles**, converted at the edge (`src/units.ts`).
+- **`daily_rollups`** holds one row per metric per local day: raw min/max/avg, plus quality-checked `qc_min`/`qc_max` after range limits, spike checks and `quality_periods`. Records and Synopsis headline the QC columns; Analyze & Compare still reads the raw ones (BACKLOG). Triggers on `observations` mark days dirty, and the Monitor recomputes them every five minutes.
+- **Wind run** is integrated over time (trapezoidal; gaps over 30 minutes are not bridged). It reproduces Cumulus's July 2010 figure to 0.02%.
+
+### 3.6 Importers vs. resolver
+
+- **Importer:** one per source kind. Knows the wire format, the units, the quirks. Writes `observations`.
+- **Resolver:** source-agnostic. Reads `source_priority`.
+
+This separation is what made adding the neighbour stations, MSDSD and the WebSocket cheap.
+
+### 3.7 Corrections
+
+One-time fixes are scripts (`scripts/fix_*.py` and similar) that record themselves in `data_corrections`, so each applies once. Examples: the Cumulus knots conversion, the Zephyr humidity calibration, and the 16 Nov 2026 rain-gauge blockage, which added a quality period and neighbour rain with `charts_fallback`.
 
 ---
 
@@ -154,56 +153,52 @@ Same `observations` table, additional `kind` values (e.g., `nws_forecast`, `open
 
 | # | Name | Goal | Status |
 |---|---|---|---|
-| 0 | **Data archaeology** | Catalog every source, characterize formats, rescue at-risk data (Ambient REST), scan Cumulus folder. Lock the schema and priority map. | ✅ Done (Jul 2026) — SD card pull still pending |
-| 1 | The Bermuda Fish Tank | Photorealistic live-data dashboard. Build SVG/Canvas gauge components. Ride the existing WebSocket. | Deferred by design — needs iterative visual work |
-| 2 | The Memory Bank | Persist live data into SQLite using the locked schema. Display today's live extremes. | ✅ Done (Jul 2026) — Rust recorder in the Tauri app |
-| 3 | The Time Machine | Historical importers (MDB → Cumulus → external gap-fill). Build canonical-view resolver. Validate via overlap zones. | ✅ Done (Jul 2026) except SD card + KSAN gap-fill |
-| 4 | The Analyst | Second UI mode: scrubbable historical charts, Wind Run, NOAA reports, exports. | Query layer exists (`scripts/wxquery.py`); UI not started |
-| 5 | The Oracle | Python sidecar. Hyper-local AI forecasting. Compare against external forecasts as ground truth. | Not started |
-
-Implementation note: the data engine lives in `scripts/` (Python) with `scripts/wxdb.py` as the schema authority; the Tauri app's `src-tauri/src/db.rs` mirrors that schema for live recording. A 17-year resample takes ~11 s through the canonical view — fine for reports, too slow for interactive charts. The Analyst phase should add a materialized daily-rollup table.
-
-**Phase 0 was inserted ahead of Phase 1** because the original plan would have written the SQLite layer twice — once for live, then refactored once historical sources revealed their full complexity. Lock the schema first.
+| 0 | Data archaeology | Catalog and rescue every source; lock the schema and priority map. | ✅ Jul 2026 |
+| 1 | The Bermuda Fish Tank | Photorealistic live instruments. | ✅ in part: watch dials on the Console (Nov 2026), Barograph (Nov 2026). Gauges page, hygrometer and rain dials still to come. |
+| 2 | The Memory Bank | Persist live data. | ✅ Jul 2026: Recorder, Backfill, Watchdogs |
+| 3 | The Time Machine | Historical importers, canonical resolver, gap-fill. | ✅ Jul–Oct 2026: 47 missing days in 17 years |
+| 4 | The Analyst | Historical charts, Wind Run, reports. | ✅ Charts, Records, Synopsis, Analyze & Compare, Soledad Extremes |
+| 5 | The Oracle | Hyper-local AI forecasting. | Not started |
 
 ---
 
-## 5. Gap-fill: final state (Jul 2026)
+## 5. Gap-fill: final state
 
-Coverage went **1,596 → 63 missing days** (~99.0% of the 17-year timeline).
-Sources, in priority order, are on-site or ~1 km hyperlocal:
-- On-site primaries: cumulus_log, wu_pws (KCALAJOL6, same roof), mdb, amb_rest, amb_ws
-- Neighbor gap-fill (WU PWS, ~1–1.5 km, distinct source kinds, ranked below all primaries, cross-validated): `wu_ksandi84` (2014), `wu_ksandi354` (2016), `wu_ksandi4366` (2018 July + Aug–Sep swap)
+Coverage went from **1,596 → 47 missing days** (holes over six hours in canonical temperature; see `data/DATA_REPORT.md` §2).
 
-**Remaining 63 days are the floor — do not re-hunt:**
-1. **May 8–19, 2021 (~11 days) — confirmed Weather Underground platform data loss.** Three independent neighbor stations (KCASANDI84, KCASANDI5125, KCALAJOL15) all recorded normally before May 8 and after May 19 but flatline to *exactly zero* on the same days in between. Simultaneous lockstep failure across independent sensors = aggregator-side loss. Gone at source; unrecoverable.
-2. **~52 scattered single days** — brief console dropouts across 17 years; not worth chasing individually.
+**What remains is the floor; do not re-hunt:**
+1. **May 8–19, 2021: confirmed Weather Underground platform data loss.** Three independent neighbour stations flatline to exactly zero on the same days. The loss was at the aggregator, and the data is gone at source.
+2. **Scattered single days.** Brief console dropouts across 17 years.
 
-Dead ends (checked, do not retry): WS-1002 SD card (empty), MSDSD Synoptic history (paywalled; free tier = rolling week), KSAN METAR (off-site sea-level airport — rejected: would pollute the hyperlocal record).
+Dead ends (checked, do not retry): the WS-1002 SD card (empty); KSAN METAR (off-site sea-level airport, rejected because it would pollute the hyper-local record); the MSDSD paid history.
 
-## 5b. Other open questions
+Going forward, the PC sleeps nightly. Backfill fills the hole from Ambient REST when it wakes, so that is not a fault.
 
-1. **Cumulus folder integrity** — confirmed runnable in the Cumulus app; per-file/per-month integrity not yet spot-checked at the file level.
-2. **Station #3 model** — unknown; affects whether new sources are Ambient-cloud-compatible or need a fresh importer kind.
-3. **Display target** — currently a desktop monitor. Future possibility: dedicated always-on small screen (Raspberry Pi, etc.).
+## 6. Open questions
+
+1. **Station #3 model:** unknown; it decides whether new sources are Ambient-cloud-compatible or need a new importer kind.
+2. **Display target:** a desktop monitor today; perhaps a dedicated always-on small screen later.
 
 ---
 
-## 6. Repository layout
+## 7. Repository layout
 
 ```
 SoledadWX/
+├── README.md                 ← orientation and build steps
 ├── ARCHITECTURE.md           ← this file
-├── README.md                 ← quick orientation, points here
-├── soledadwx-ui/             ← Tauri + React + Rust app (the product)
-│   ├── src/                  ← React frontend
-│   ├── src-tauri/            ← Rust backend
-│   └── src-tauri/.env        ← API keys (gitignored)
-├── scripts/                  ← one-off utilities (rescue, importers-in-development)
-│   └── rescue_ambient.py
-├── Legacy/                   ← all source data, organized by source
-│   ├── Cumulus-Historical-Data/      ← 2010–2018 plain-text logs
-│   ├── EasyWeatherIP-Historical-Data/← HP2000*.mdb files
-│   └── AmbientWeather-Rescue/        ← REST dump (one JSON per page)
-├── Dashboard/                ← visual references (barograph imagery, layout sketches)
+├── BACKLOG.md                ← deferred work, newest context last
+├── soledadwx-ui/             ← the product: Tauri + React + Rust
+│   ├── src/                  ← Dashboard pages (Console.tsx, Charts.tsx, ...), astro.ts, units.ts
+│   ├── src/barograph/        ← three.js Barograph scene and chart paper
+│   ├── public/gauges/        ← Blender-rendered dial layers + spec.json
+│   ├── public/barograph/     ← Barograph model and textures
+│   └── src-tauri/            ← Monitor: lib.rs (tray, WebSocket, scheduling), db.rs (Archive)
+│       └── .env              ← keys and SOLEDADWX_DB (gitignored, owner-only ACL)
+├── bin/                      ← the deployed Monitor (soledadwx-ui.exe) and one rollback
+├── scripts/                  ← Python: importers, rescues, fix_*, build_rollups, validate; deploy_monitor.ps1
+├── data/                     ← soledadwx.db (the Archive), DATA_REPORT.md, corrections/
+├── Legacy/                   ← original source data by source (Cumulus, EasyWeatherIP, Ambient rescue)
+├── Dashboard/                ← design references and specs (PAGES_SPEC, ANALYST_SPEC, Barograph, Gauges)
 └── Archive_TracerBullet/     ← deprecated Python/PyQt MVP, kept for reference
 ```

@@ -40,6 +40,14 @@ def main() -> int:
     w(f"Generated {datetime.now(tz=timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} "
       f"by `scripts/validate.py` against `data/soledadwx.db`.")
     w("")
+    w("**How to read this.** A raw-data health check, not the station's records. "
+      "Values are as stored: imperial, wind in mph (the Dashboard shows knots and "
+      "nautical miles), no quality control. The extremes in section 5 are single raw "
+      "readings, some of them known artifacts; the quality-checked records are on the "
+      "Dashboard's Records and Extremes pages (`daily_rollups`, `qc_*` columns, and "
+      "`quality_periods`). \"Canonical\" means one reading per timestamp, chosen "
+      "by the `source_priority` table (the `canonical_observations` view).")
+    w("")
 
     # --- 1. Per-source inventory ------------------------------------------
     w("## 1. Source inventory")

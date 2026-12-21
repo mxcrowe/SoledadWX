@@ -2,75 +2,81 @@
 
 A desktop weather station application for Mount Soledad, La Jolla.
 
-Two modes in one app: a photorealistic skeuomorphic dashboard for ambient viewing ("Bermuda Fish Tank"), and a data-dense analytical interface for diving into 17 years of hyper-local history ("Analyst"). Capstoned by hyper-local AI forecasting trained on that archive.
+It began as a replacement for Cumulus (Sandysoft), the station's software from 2009 to 2018. In July 2026 the goal changed from "replicate Cumulus" to "beat Cumulus", and by December 2026 it does. It has three parts: a live **Console** of watch-dial gauges, a mechanical **Barograph** that draws on paper, and an **Archive** of 17 years of hyper-local history with records, synopses and analysis built on it. AI forecasting trained on that Archive is the capstone, still to come.
 
-The full vision, technology choices, and data architecture are in **[ARCHITECTURE.md](ARCHITECTURE.md)** — start there.
+The vision, data architecture and vocabulary are in **[ARCHITECTURE.md](ARCHITECTURE.md)**. Deferred work is in **[BACKLOG.md](BACKLOG.md)**. The page roadmap is `Dashboard/PAGES_SPEC.md`.
 
 ---
 
-## Status — May 2026
+## Status — December 2026
 
-**Phase 0–2 complete: the data engine is built.** *(July 2026 sprint)*
+**The Archive** (`data/soledadwx.db`, SQLite, WAL) holds **30.3 million observations from 6 Sep 2009 to the present**. They come from eleven sources: the on-site station across three eras, Weather Underground copies of the same roof, three neighbouring stations about 1 km away, and the MSDSD station. Only **47 days in 17 years** are missing. The last validation report is `data/DATA_REPORT.md`.
 
-The archive holds **16.8M observations spanning Sep 2009 → present**, assembled from four sources, unit-verified, gap-mapped, and continuously extended by a live recorder inside the Tauri app. See `data/DATA_REPORT.md` for the validation report. Coverage gaps are down to **158 days over 17 years** — all genuine station-dark periods (no on-site instrument was recording), so unrecoverable without off-site fill. Next up: the Records system (Analyst v2), and the Fish Tank UI (Phase 1 visuals — deliberately deferred; the aesthetic needs iterative design, not sprint coding).
+**The Monitor** starts at login and runs in the tray. It records every live reading, backfills any hole (overnight sleep, outages) from the Ambient REST API, and refreshes the daily rollups every five minutes.
 
-| Component | Status |
+**The Dashboard** pages:
+
+| Page | Status |
 |---|---|
-| Live AmbientWeather WebSocket (Rust) | ✅ Working |
-| Live recorder (WebSocket → SQLite archive) | ✅ Working — every reading persisted |
-| Telemetry firehose UI + archive status bar | ✅ Working (placeholder, not the final design) |
-| AmbientWeather REST historical rescue | ✅ Complete (Aug 2025 → Jul 2026, re-runnable) |
-| HP2000-history.mdb (2020–2025) | ✅ Verified readable via ODBC |
-| Cumulus historical logs (2009–2018) | ✅ Confirmed solid via Cumulus app; file-level inventory pending |
-| SQLite archive (11.7M observations, 2009→present) | ✅ Built + validated — see `data/DATA_REPORT.md` |
-| Historical importers (Cumulus, MDB, Ambient) | ✅ Complete, idempotent, unit-verified |
-| Canonical resolver + resampler | ✅ Working (`scripts/wxquery.py`) |
-| WU KCALAJOL6 gap-fill (same roof, 2012-2025) | ✅ Complete — 1,596 days reduced to 158 |
-| Neighbor PWS gap-fill (~1-1.5 km) | ✅ 2014, 2016, 2018 gaps filled; down to 63 days (only 2021 regional blackout + scattered singles remain) |
-| Desktop app (release exe + shortcut) | ✅ Built — `SoledadWX.lnk` on desktop; MSI/NSIS installers in target/release/bundle |
-| WS-1002 SD card | ❌ Dead end — card checked, no data |
-| Photorealistic gauge UI | ⏳ Phase 1 |
-| Historical importers | ⏳ Phase 3 |
-| Analyst UI | ⏳ Phase 4 |
-| AI forecasting | ⏳ Phase 5 |
+| Console — four Blender-rendered watch-dial gauges (temperature, wind speed, wind direction, pressure), cards, trends, wind rose | ✅ |
+| Live — the raw telemetry feed | ✅ |
+| Today/Yesterday — side-by-side day comparison | ✅ |
+| Charts — 1 h to 90 days, fourteen traces, daily rain bars, remembers your view | ✅ |
+| Min/Max Records — quality-checked all-time records, with the raw reading beside each one | ✅ |
+| Synopsis by Period — Cumulus-style month, year and custom reports | ✅ |
+| Analyze & Compare — any metric over any range, 2009 to today | ✅ |
+| Barograph — three.js model of a recording barograph, with live pen and three chart papers | ✅ |
+| Soledad Extremes — month, year, month-record and all-time extremes | ✅ |
+| Gauges — large dials | ⏳ the dials exist and are on the Console; the page is not built |
+| Micro-forecast — the AI capstone | ⏳ not started |
+
+**Reviews.** The family reviewed the code in July (`REVIEW.md`, untracked) and again on 20 Dec 2026, with independent security and consistency passes by Volta. Every finding from December is fixed or tracked in BACKLOG.
 
 ---
 
 ## Stack
 
-- **Frontend:** Tauri + React (TypeScript)
-- **Backend:** Rust
-- **Storage:** SQLite (planned)
-- **AI/ML:** Python sidecar (Phase 5+)
-
-See [ARCHITECTURE.md §2](ARCHITECTURE.md#2-technology-stack) for rationale.
+- **Monitor and backend:** Rust, Tauri 2.11
+- **Dashboard:** React 19 + TypeScript, Vite 7; three.js for the Barograph
+- **Archive:** SQLite via rusqlite (the Monitor); Python scripts for importers and corrections
+- **Art:** Blender renders for the dials and the Barograph
+- **AI/ML:** Python sidecar, planned
 
 ---
 
-## Running the app
+## Building and running
 
-Prerequisites: Node.js 20+, Rust toolchain, Tauri prerequisites for Windows ([tauri.app](https://tauri.app/start/prerequisites/)).
+Use PowerShell. The Node toolchain (fnm) only resolves there. Prerequisites: Node 24, npm 11, the Rust toolchain, and Tauri's Windows prerequisites ([tauri.app](https://tauri.app/start/prerequisites/)).
 
 ```powershell
 cd soledadwx-ui
 npm install
-npm run tauri dev
+npx tauri build --no-bundle
+..\scripts\deploy_monitor.ps1
 ```
 
-The app expects `soledadwx-ui/src-tauri/.env` with:
+`deploy_monitor.ps1` copies the build to `bin\soledadwx-ui.exe` and keeps the previous build as `bin\soledadwx-ui.prev.exe` for rollback. Then quit the Monitor from the tray and relaunch it from the shortcut. The shortcut's "Start in" must be `soledadwx-ui\src-tauri`, so the Monitor finds its `.env`.
+
+For development, `npm run tauri dev` runs the Dashboard against the Vite dev server on port 1420, which listens on loopback only.
+
+`soledadwx-ui/src-tauri/.env` (gitignored, readable only by the owner) holds:
 
 ```
 AMBIENT_API_KEY=...
 AMBIENT_APP_KEY=...
+SOLEDADWX_DB=...        # absolute path to data\soledadwx.db
+WU_API_KEY=...
+SYNOPTIC_APIKEY=...
+SYNOPTIC_TOKEN=...
 ```
 
-Get keys at [ambientweather.net/account](https://ambientweather.net/account).
+Ambient keys come from [ambientweather.net/account](https://ambientweather.net/account). If `SOLEDADWX_DB` is unset, the Monitor falls back to this checkout's `data\soledadwx.db`. It never creates a new Archive.
 
 ---
 
 ## Repository layout
 
-See [ARCHITECTURE.md §6](ARCHITECTURE.md#6-repository-layout).
+See [ARCHITECTURE.md §7](ARCHITECTURE.md#7-repository-layout).
 
 ---
 

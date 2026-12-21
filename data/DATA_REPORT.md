@@ -1,28 +1,30 @@
 # SoledadWX Data Archive — Validation Report
 
-Generated 2026-07-07 16:54 UTC by `scripts/validate.py` against `data/soledadwx.db`.
+Generated 2026-12-21 01:49 UTC by `scripts/validate.py` against `data/soledadwx.db`.
+
+**How to read this.** A raw-data health check, not the station's records. Values are as stored: imperial, wind in mph (the Dashboard shows knots and nautical miles), no quality control. The extremes in section 5 are single raw readings, some of them known artifacts; the quality-checked records are on the Dashboard's Records and Extremes pages (`daily_rollups`, `qc_*` columns, and `quality_periods`). "Canonical" means one reading per timestamp, chosen by the `source_priority` table (the `canonical_observations` view).
 
 ## 1. Source inventory
 
 | Source | Rows | Timestamps | From (UTC) | To (UTC) |
 |---|---|---|---|---|
-| `cumulus_log` | 4,528,534 | 290,361 | 2009-09-06 21:57 | 2018-08-28 04:15 |
-| `mdb` | 5,292,888 | 294,464 | 2020-04-20 01:45 | 2025-08-16 22:11 |
-| `amb_rest` | 1,942,752 | 93,125 | 2025-08-16 14:16 | 2026-07-06 15:55 |
-| `amb_ws` | 4,536 | 216 | 2026-07-06 16:31 | 2026-07-07 16:44 |
+| `cumulus_log` | 5,294,971 | 290,361 | 2009-09-06 21:57 | 2018-08-28 04:15 |
+| `mdb` | 6,097,688 | 294,464 | 2020-04-20 01:45 | 2025-08-16 22:11 |
+| `amb_rest` | 3,065,222 | 129,258 | 2025-08-16 14:16 | 2026-12-21 00:30 |
+| `amb_ws` | 1,411,333 | 59,220 | 2026-07-06 16:31 | 2026-12-21 01:48 |
 | `ksan_metar` | — | — | — | — |
 | `sdcard` | — | — | — | — |
-| `wu_pws` | 5,067,374 | 389,882 | 2014-06-13 06:01 | 2025-01-01 07:59 |
-| `msdsd` | — | — | — | — |
-| `wu_ksandi354` | 96,087 | 8,736 | 2016-05-23 07:02 | 2016-06-25 06:56 |
-| `wu_ksandi4366` | 86,721 | 6,672 | 2018-07-07 07:04 | 2018-09-29 06:54 |
-| `wu_ksandi84` | 74,095 | 7,846 | 2014-05-11 07:00 | 2014-06-15 06:55 |
+| `wu_pws` | 8,218,085 | 551,856 | 2014-06-13 06:01 | 2026-09-22 06:59 |
+| `msdsd` | 5,890,534 | 764,357 | 2011-09-28 19:50 | 2026-08-07 12:00 |
+| `wu_ksandi354` | 124,289 | 8,861 | 2016-05-23 07:02 | 2026-07-08 17:25 |
+| `wu_ksandi4366` | 107,313 | 6,960 | 2018-07-07 07:04 | 2026-11-17 07:59 |
+| `wu_ksandi84` | 85,872 | 7,846 | 2014-05-11 07:00 | 2014-06-15 06:55 |
 
-**Total observations: 17,092,987** across all sources, plus 3,205 daily summaries (Cumulus era, incl. wind run).
+**Total observations: 30,295,307** across all sources, plus 3,205 daily summaries (Cumulus era, incl. wind run).
 
 ## 2. Coverage gaps (canonical `tempf`, holes > 6 h)
 
-Canonical tempf timestamps: 1,090,897 (2009-09-06 21:57 -> 2026-07-07 16:44)
+Canonical tempf timestamps: 1,319,864 (2009-09-06 21:57 -> 2026-12-21 01:48)
 
 | Gap start (UTC) | Gap end (UTC) | Duration |
 |---|---|---|
@@ -31,34 +33,8 @@ Canonical tempf timestamps: 1,090,897 (2009-09-06 21:57 -> 2026-07-07 16:44)
 | 2013-07-04 14:07 | 2013-07-04 21:21 | 7.2 h |
 | 2014-05-21 14:25 | 2014-05-24 15:15 | 3.0 d |
 | 2018-07-13 19:24 | 2018-07-14 17:34 | 22.2 h |
-| 2018-09-02 20:09 | 2018-09-03 03:19 | 7.2 h |
-| 2018-09-03 03:54 | 2018-09-03 10:34 | 6.7 h |
-| 2018-09-10 16:54 | 2018-09-11 03:09 | 10.2 h |
-| 2018-09-11 18:49 | 2018-09-12 02:19 | 7.5 h |
-| 2018-09-27 00:54 | 2018-09-27 07:49 | 6.9 h |
-| 2018-09-30 06:59 | 2018-10-01 07:09 | 1.0 d |
-| 2018-10-02 19:59 | 2018-10-03 02:19 | 6.3 h |
-| 2018-10-03 15:24 | 2018-10-03 21:24 | 6.0 h |
-| 2018-10-12 05:54 | 2018-10-12 13:29 | 7.6 h |
-| 2018-10-22 22:34 | 2018-10-23 23:29 | 1.0 d |
-| 2018-11-03 05:04 | 2018-11-03 14:44 | 9.7 h |
-| 2018-12-31 07:59 | 2019-01-01 08:04 | 1.0 d |
-| 2019-01-24 09:24 | 2019-01-24 15:39 | 6.3 h |
-| 2019-01-27 05:19 | 2019-01-27 11:54 | 6.6 h |
 | 2019-03-09 07:59 | 2019-03-10 07:04 | 23.1 h |
 | 2019-03-31 06:59 | 2019-04-01 07:59 | 1.0 d |
-| 2019-05-29 17:32 | 2019-05-30 14:59 | 21.5 h |
-| 2019-06-30 06:59 | 2019-07-01 07:04 | 1.0 d |
-| 2019-09-30 06:59 | 2019-10-01 07:04 | 1.0 d |
-| 2019-10-24 08:29 | 2019-10-24 15:09 | 6.7 h |
-| 2019-12-31 07:59 | 2020-01-01 08:04 | 1.0 d |
-| 2020-02-17 08:49 | 2020-02-17 15:48 | 7.0 h |
-| 2020-02-21 13:54 | 2020-02-21 22:04 | 8.2 h |
-| 2020-02-24 16:34 | 2020-02-24 22:39 | 6.1 h |
-| 2020-03-22 22:14 | 2020-03-23 06:04 | 7.8 h |
-| 2020-03-31 05:07 | 2020-04-01 07:04 | 1.1 d |
-| 2020-04-03 01:24 | 2020-04-03 08:39 | 7.2 h |
-| 2020-04-07 06:59 | 2020-04-10 03:39 | 2.9 d |
 | 2020-05-09 19:45 | 2020-05-10 14:42 | 18.9 h |
 | 2020-05-26 03:42 | 2020-05-27 07:04 | 1.1 d |
 | 2020-06-08 02:24 | 2020-06-08 18:59 | 16.6 h |
@@ -96,9 +72,8 @@ Canonical tempf timestamps: 1,090,897 (2009-09-06 21:57 -> 2026-07-07 16:44)
 | 2024-12-19 06:09 | 2024-12-19 12:14 | 6.1 h |
 | 2024-12-20 09:39 | 2024-12-20 16:34 | 6.9 h |
 | 2026-02-04 08:35 | 2026-02-05 16:05 | 1.3 d |
-| 2026-07-06 22:43 | 2026-07-07 16:21 | 17.6 h |
 
-**71 gaps, 63 days total missing.**
+**44 gaps, 47 days total missing.**
 
 ## 3. Overlap-zone cross-validation (2025-08-16, MDB vs Ambient)
 
@@ -119,11 +94,11 @@ Note: the two sources log on offset clocks (MDB at :01/:06, Ambient at :00/:05),
 
 | Metric | Min | Max | Unit | Plausible for La Jolla? |
 |---|---|---|---|---|
-| tempf | 38.30 | 110.70 | F | yes |
+| tempf | 37.00 | 110.70 | F | yes |
 | humidity | 1.00 | 100.00 | % | REVIEW |
 | baromrelin | 29.17 | 30.54 | inHg | yes |
 | windspeedmph | 0.00 | 39.60 | mph | yes |
-| windgustmph | 0.00 | 59.90 | mph | yes |
+| windgustmph | 0.00 | 87.71 | mph | yes |
 | dailyrainin | 0.00 | 3.43 | in | yes |
 | solarradiation | 0.00 | 1296.60 | W/m2 | REVIEW |
 | uv | 0.00 | 13.00 | index | yes |
@@ -131,9 +106,9 @@ Note: the two sources log on offset clocks (MDB at :01/:06, Ambient at :00/:05),
 ## 5. All-time extremes (canonical archive)
 
 - **Hottest reading:** 110.7 on 2010-09-27 18:36 UTC (source: `cumulus_log`)
-- **Coldest reading:** 38.3 on 2011-02-27 14:20 UTC (source: `cumulus_log`)
+- **Coldest reading:** 37.0 on 2019-02-19 14:20 UTC (source: `msdsd`)
 - **Highest gust:** 59.9 on 2019-02-02 22:54 UTC (source: `wu_pws`)
 - **Lowest pressure:** 29.2 on 2010-01-21 20:00 UTC (source: `cumulus_log`)
 - **Highest pressure:** 30.5 on 2013-01-15 17:27 UTC (source: `cumulus_log`)
-- **Windiest day (wind run):** 210.3 miles on 2014-02-28
-- **Total recorded wind run (2009-2018):** 136,442 miles
+- **Windiest day (wind run):** 242.0 miles on 2014-02-28
+- **Total recorded wind run (2009-2018):** 157,014 miles
