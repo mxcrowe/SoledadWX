@@ -90,8 +90,21 @@ pub fn db_path() -> PathBuf {
     if let Ok(p) = std::env::var("SOLEDADWX_DB") {
         return PathBuf::from(p);
     }
-    // Dev fallback: CWD is src-tauri during `npm run tauri dev`.
-    PathBuf::from("../../data/soledadwx.db")
+    // Fallback: the project's own Archive, as an absolute path fixed at build
+    // time, so it no longer depends on the working directory (Volta, finding 7).
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/soledadwx.db"))
+}
+
+/// Writers (the Recorder, rollup refresh, backfill) open the Archive
+/// read-write but never create it: a wrong path must fail loudly, not start a
+/// new empty Archive and quietly record into it.
+fn open_write() -> Result<Connection, rusqlite::Error> {
+    Connection::open_with_flags(
+        db_path(),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+            | rusqlite::OpenFlags::SQLITE_OPEN_URI
+            | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
 }
 
 /// NWS wind chill (°F). Defined only for T <= 50 °F and wind > 3 mph.
@@ -274,11 +287,7 @@ pub struct Recorder {
 
 impl Recorder {
     pub fn open() -> Result<Self, rusqlite::Error> {
-        let path = db_path();
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let conn = Connection::open(&path)?;
+        let conn = open_write()?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
@@ -1165,7 +1174,7 @@ fn wind_dir_window(conn: &Connection, metric: &str, start_ts: i64, end_ts: i64, 
 /// dirty and lets this recompute. Survey and thresholds:
 /// Dashboard/QC_SURVEY_2026-10-26.md.
 pub fn refresh_dirty_rollups() -> Result<(usize, usize), String> {
-    let conn = Connection::open(db_path()).map_err(|e| e.to_string())?;
+    let conn = open_write().map_err(|e| e.to_string())?;
     conn.busy_timeout(std::time::Duration::from_secs(10))
         .map_err(|e| e.to_string())?;
     ensure_qc_columns(&conn)?;
@@ -1185,6 +1194,9 @@ pub fn refresh_dirty_rollups() -> Result<(usize, usize), String> {
     }
 
     let sql = rollup_sql();
+    let rain_id: i64 = conn
+        .query_row("SELECT id FROM metrics WHERE name = 'dailyrainin'", [], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
     let mut total_rows = 0usize;
     for day in &days {
         // Local midnight -> UTC epoch, for this day and the next. Deriving BOTH
@@ -1202,7 +1214,7 @@ pub fn refresh_dirty_rollups() -> Result<(usize, usize), String> {
         tx.execute("DELETE FROM daily_rollups WHERE day_local = ?1", [day])
             .map_err(|e| e.to_string())?;
         let n = tx
-            .execute(&sql, rusqlite::params![a, b, day, NEIGHBOR_GAP_SECS, HELD_PAIR_SECS])
+            .execute(&sql, rusqlite::params![a, b, day, NEIGHBOR_GAP_SECS, HELD_PAIR_SECS, rain_id])
             .map_err(|e| e.to_string())?;
         // Clear the flag inside the SAME transaction as the recompute, so a
         // crash mid-refresh leaves the day dirty and it is simply redone.
@@ -1291,8 +1303,13 @@ fn rollup_sql() -> String {
              FROM observations o
              JOIN sources s ON s.id = o.source_id
              JOIN source_priority p ON p.source_kind = s.kind
-                  AND o.ts_utc >= max(p.period_start, ?1)
-                  AND o.ts_utc <  min(coalesce(p.period_end, ?2), ?2)
+                  AND o.ts_utc >= max(p.period_start, ?1 + (o.metric_id = ?6))
+                  AND o.ts_utc <  min(coalesce(p.period_end, ?2 + (o.metric_id = ?6)),
+                                      ?2 + (o.metric_id = ?6))
+             -- Daily rain (?6) runs from just after midnight through the next
+             -- midnight: the total stamped at 00:00 is the day that just ended.
+             -- Every other metric keeps [midnight, next midnight).
+             WHERE o.ts_utc >= ?1 AND o.ts_utc <= ?2
          ),
          d AS MATERIALIZED (
              SELECT metric_id, ts_utc, source_id, kind, value FROM canon WHERE rn = 1
@@ -1882,7 +1899,7 @@ async fn fill_range(
 
         // Records are newest-first.
         let oldest_ms = page.last().map(|r| r.dateutc).unwrap_or(from_ms);
-        if let Ok(conn) = Connection::open(db_path()) {
+        if let Ok(conn) = open_write() {
             let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
             let sid: Option<i64> = conn
                 .query_row("SELECT id FROM sources WHERE kind='amb_rest'", [], |r| r.get(0))
@@ -1957,7 +1974,7 @@ pub async fn backfill(app: AppHandle) {
     };
 
     let gaps: Vec<Gap> = {
-        let conn = match Connection::open(db_path()) {
+        let conn = match open_write() {
             Ok(c) => c,
             Err(_) => return,
         };
@@ -2012,7 +2029,7 @@ pub async fn backfill(app: AppHandle) {
             &client, &mac_enc, &app_key, &api_key, gap.0, gap.1, &app, &mut done,
         )
         .await;
-        if let Ok(conn) = Connection::open(db_path()) {
+        if let Ok(conn) = open_write() {
             let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
             record_attempt(&conn, gap, gained);
         }

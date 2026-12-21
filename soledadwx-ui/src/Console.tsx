@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { astro, cardinal, clearSkyEnergyKwh, cloudBaseFt, fmtDur, fmtHM, heatIndexF, skyState, SOLAR_CLEAR_CAPTURE, windChillF } from "./astro";
+import { astro, cardinal, clearSkyEnergyKwh, cloudBaseFt, fmtDur, fmtHM, heatIndexF, skyState, SOLAR_CLEAR_CAPTURE, solarAltitudeDeg, windChillF } from "./astro";
 import { DialGauge } from "./DialGauge";
 import { fmtKt, toKt, WIND_RUN_UNIT, WIND_UNIT } from "./units";
 import type { WeatherReading } from "./App";
@@ -501,7 +501,9 @@ export default function Console({ reading }: { reading: WeatherReading | null })
         <Card title="Solar · UV">
           <div className="hero">{fmt(r?.solarradiation, 0)}<small>W/m²</small></div>
           <div className="pairline"><span>UV index <b>{fmt(r?.uv, 0)}</b></span>
-            <span>{(r?.solarradiation ?? 0) > 10 ? "☀️ Sun up" : "🌙 Sun down"}</span></div>
+            {/* From the sun's position (-0.833°, the sunrise/sunset definition),
+                not a solar-radiation threshold that fog or heavy cloud could fool. */}
+            <span>{solarAltitudeDeg() > -0.833 ? "☀️ Sun up" : "🌙 Sun down"}</span></div>
           <div className="pairline">
             <span>Energy today <b>{fmt(s?.solar_energy_today_kwh, 2)} kWh/m²</b></span>
             <span>Yest <b>{fmt(s?.solar_energy_yest_kwh, 2)}</b></span>

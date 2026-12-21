@@ -626,6 +626,11 @@ The move shrank SoledadWX from ~19 GB to 4.2 GB. ~90% of that was one folder.
 - [ ] **Foreign keys declared, not enforced** (`PRAGMA foreign_keys` is off). No
   orphans today. Turning it on per connection is cheap; check the importers first.
 
+- [x] **Archive path fallback depended on the working directory** (Volta, finding 7;
+  missed in the first round, caught in seq 1628). **Done 2026-12-20:** the fallback is
+  the project's `data\soledadwx.db`, absolute and fixed at build time, and writers
+  open with no CREATE flag, so a wrong path fails instead of starting a new Archive.
+
 - [ ] **No cargo-audit here.** Install it (`cargo install cargo-audit`) so RustSec
   advisories show up the way `npm audit` does for the frontend.
 
@@ -642,11 +647,14 @@ axis labels (the UTC-midnight key read in UTC), and its wind run (above).
 - [ ] **Console stats ignore source priority.** Averages, trends, sparklines and
   today/yesterday extremes read every observation in the window; Charts resolve
   priority. Mostly REST filling live-stream holes, and the two agree at the seams.
-- [ ] **Rollups still include the midnight-stamped daily rain total.** Console and
+- [x] **Rollups still include the midnight-stamped daily rain total.** Console and
   Charts drop it; rollups don't. No day since Aug 2025 took its max from that stamp,
   but a dry day after a wet midnight would show yesterday's total.
-- [ ] **Sun up / Sun down keys off solar > 10 W/m².** `astro.ts` already computes
-  solar altitude; use it.
+  **Done 2026-12-20:** the rollup window for `dailyrainin` is (midnight, next
+  midnight]; other metrics keep [midnight, next midnight). Checked all 6,278 rain
+  days first: none changes, so no recompute was needed.
+- [x] **Sun up / Sun down keys off solar > 10 W/m².** `astro.ts` already computes
+  solar altitude; use it. **Done 2026-12-20:** altitude above -0.833°.
 - [ ] **Yesterday's wind run multiplies by 24 h** (`day_compare`), wrong the day after
   a DST change (23 or 25 h). Use the real midnight-to-midnight length, or `wind_run`.
 - [ ] **Smaller:** wind join without source (A6, 16 Aug 2025 has 120 cross-source
