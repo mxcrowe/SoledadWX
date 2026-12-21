@@ -474,6 +474,21 @@ while for context, then prune). Newest context at the bottom of each item.
   RELATIVE-only, never valid absolute GHI. Nothing to fix on this unit — see
   "Next station siting". Solar in Records/climatology carries an asterisk.
 
+- [ ] **Winter afternoons: the SW pine DOES shade the solar sensor (21 Dec 2026).**
+  The July note above rules the pine out, but only for summer, when the sun
+  passes the SW bearings 40–60° up. Michael remembered the pine occluding
+  afternoons; three clear December days (14, 17, 18 Dec) show the same notch to
+  within minutes: own/clear-sky ratio 0.88–0.90 at 13:30 (az ~207°), 0.78 at
+  14:00 (az 214°), ~0.50 at 14:30 (az 221°), **0.23 at 15:00 (az 226°)**, ~0.30
+  to sunset. So the crown spans about az 215°→240°+ at roughly 20–23° elevation.
+  Also a smaller low SE obstruction on winter mornings: 0.25–0.30 from 08:00 to
+  09:30 (az 129–146°); unknown object (ask Michael). Consequences: "Sun vs clear
+  day" and solar energy undercount on winter afternoons (shade read as cloud).
+  **Fix:** a sky-obstruction mask (sun azimuth × altitude → open/shaded),
+  learned from clear days across the year; trust own solar only where the sky
+  is open. Needed by the Micro-forecast (cloud and marine-layer detection from
+  solar); a natural part of its Phase 0 study.
+
 - [ ] **Next station siting (carry-forward lesson).** Mount the replacement's
   solar/UV sensor with a clear hemispherical sky view — above the wind gear and
   mast, nothing overhead. This obstruction is the kind of thing that quietly
