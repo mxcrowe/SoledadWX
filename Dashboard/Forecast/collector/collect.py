@@ -1,0 +1,324 @@
+"""Micro-forecast breadboard collector: save public forecasts as they stand.
+
+Non-final (Phase "breadboard", Round Table 1, soledadwx seq 1695). Standard
+library only. Writes only forecasts.db; never opens the Archive or any key file.
+
+    python collect.py init --contact <email or URL>   create the store, once
+    python collect.py collect                         one run (the scheduled task)
+    python collect.py status                          recent runs, captures, gaps
+
+The rules this follows (Volta 1687/1693, Meridian 1683, Argus 1688):
+- `collect` refuses a missing store; only `init` creates one, in its own folder
+  whose permissions are set at creation (no inherited modify rights).
+- Every product has one row per hourly slot. A slot the machine slept through
+  is stored as a gap, with its reason. It is never filled with what is current
+  on waking: a wake-time NWS forecast is not last night's forecast.
+- A slot already captured is not fetched again, so a duplicate run earns no
+  second vote. Identical bodies are stored once (by sha256).
+- Raw responses are kept whole (gzip). Parsing into values comes later and can
+  always be redone from the raw record.
+- A failed fetch writes a gap with the HTTP status or error, never a guess.
+- NWS gets an identifying User-Agent with the operator's contact (stored in the
+  local store only, never in the repo); its cache headers are honoured for the
+  location lookup. Open-Meteo: one call per slot for all models, far below
+  the free limits. `gfs_seamless` is never requested (it is HRRR, then GFS).
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+LAT, LON = 32.8192, -117.2406
+# SOLEDADWX_FORECAST_DIR is for tests only; the scheduled task uses the default.
+STORE_DIR = Path(os.environ.get("SOLEDADWX_FORECAST_DIR")
+                 or Path(__file__).resolve().parents[3] / "data" / "forecasts")
+STORE = STORE_DIR / "forecasts.db"
+COLLECTOR_VERSION = "breadboard-1"
+SLOT = 3600                 # one capture per product per hour
+MAX_GAP_SLOTS = 24 * 14     # record at most two weeks of missed slots per run
+POINTS_MAX_AGE = 86400      # NWS: Cache-Control max-age on /points
+
+OM_MODELS = ["ncep_nbm_conus", "ncep_hrrr_conus", "ncep_rrfs_conus",
+             "ecmwf_ifs", "ecmwf_ifs025", "ncep_gfs_global"]
+OM_HOURLY = ["temperature_2m", "dew_point_2m", "relative_humidity_2m",
+             "precipitation", "precipitation_probability", "cloud_cover",
+             "pressure_msl", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"]
+OM_URL = ("https://api.open-meteo.com/v1/forecast"
+          f"?latitude={LAT}&longitude={LON}&models={','.join(OM_MODELS)}"
+          f"&hourly={','.join(OM_HOURLY)}&forecast_days=4&timezone=UTC")
+
+SCHEMA = """
+create table meta (key text primary key, value text not null);
+create table bodies (
+  sha256 text primary key,
+  gz     blob not null,
+  bytes  integer not null
+);
+create table runs (
+  id           integer primary key,
+  started_utc  integer not null,
+  finished_utc integer,
+  version      text not null,
+  gap_slots    integer not null default 0,
+  note         text
+);
+-- One row per (slot, source, product): a capture, or a gap.
+create table captures (
+  id            integer primary key,
+  run_id        integer not null references runs(id),
+  slot_utc      integer not null,
+  source        text not null,      -- 'nws' | 'open-meteo'
+  product       text not null,      -- e.g. 'forecast', 'forecast_hourly', 'models'
+  api           text not null,      -- the endpoint family, named for scoring later
+  url           text,
+  requested_utc integer,
+  received_utc  integer,
+  http_status   integer,
+  ok            integer not null,   -- 1 = body stored; 0 = gap
+  gap_reason    text,               -- 'not_run' (asleep/off), 'http 503', 'error: ...'
+  issued        text,               -- the source's own issue/update time, if it gives one
+  body_sha256   text references bodies(sha256),
+  unique (slot_utc, source, product)
+);
+"""
+
+
+def now() -> int:
+    return int(time.time())
+
+
+def slot_of(ts: int) -> int:
+    return ts - ts % SLOT
+
+
+def iso(ts: int) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
+
+
+# ---------------------------------------------------------------- store
+
+def open_store() -> sqlite3.Connection:
+    """Open the existing store read-write. Never creates one."""
+    if not STORE.is_file():
+        sys.exit(f"forecasts store missing: {STORE}\n"
+                 "Refusing to create it here. Run `collect.py init` once to create it.")
+    conn = sqlite3.connect(f"file:{STORE.as_posix()}?mode=rw", uri=True, timeout=30)
+    conn.execute("pragma foreign_keys = on")
+    return conn
+
+
+def lock_down(folder: Path) -> None:
+    """Owner, SYSTEM and Administrators only; children inherit (the -wal and -shm files too)."""
+    user = os.environ.get("USERNAME")
+    if not user:
+        sys.exit("USERNAME not set; cannot set the store's permissions")
+    grants = [f"{user}:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"]
+    subprocess.run(["icacls", str(folder), "/inheritance:r", "/grant:r", *grants],
+                   check=True, capture_output=True)
+
+
+def cmd_init(contact: str) -> None:
+    contact = contact.strip()
+    if not contact or any(c in contact for c in "()\r\n"):
+        sys.exit("contact must be a plain email address or URL")
+    if STORE.exists():
+        sys.exit(f"store already exists: {STORE}")
+    STORE_DIR.mkdir(parents=True, exist_ok=False)
+    lock_down(STORE_DIR)
+    conn = sqlite3.connect(f"file:{STORE.as_posix()}?mode=rwc", uri=True)
+    conn.executescript(SCHEMA)
+    conn.execute("pragma journal_mode = wal")
+    conn.executemany("insert into meta values (?, ?)", [
+        ("contact", contact),
+        ("created_utc", str(now())),
+        ("location", f"{LAT},{LON}"),
+    ])
+    conn.commit()
+    conn.close()
+    print(f"created {STORE} (permissions: owner, SYSTEM, Administrators)")
+
+
+def meta(conn: sqlite3.Connection, key: str) -> str | None:
+    row = conn.execute("select value from meta where key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def set_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute("insert into meta values (?, ?) on conflict(key) do update set value = excluded.value",
+                 (key, value))
+
+
+# ---------------------------------------------------------------- fetching
+
+class Fetched:
+    def __init__(self, status: int | None, body: bytes | None, error: str | None):
+        self.status, self.body, self.error = status, body, error
+
+
+def fetch(url: str, user_agent: str, accept: str) -> Fetched:
+    """GET once; one retry after 5 s on 429/5xx or a network error."""
+    for attempt in (1, 2):
+        req = urllib.request.Request(url, headers={"User-Agent": user_agent, "Accept": accept})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return Fetched(r.status, r.read(), None)
+        except urllib.error.HTTPError as e:
+            if attempt == 1 and (e.code == 429 or e.code >= 500):
+                time.sleep(5)
+                continue
+            return Fetched(e.code, None, f"http {e.code}")
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            if attempt == 1:
+                time.sleep(5)
+                continue
+            return Fetched(None, None, f"error: {type(e).__name__}")
+    raise AssertionError("unreachable")
+
+
+def store_body(conn: sqlite3.Connection, body: bytes) -> str:
+    sha = hashlib.sha256(body).hexdigest()
+    conn.execute("insert or ignore into bodies values (?, ?, ?)",
+                 (sha, gzip.compress(body, 9), len(body)))
+    return sha
+
+
+def issued_time(source: str, product: str, body: bytes) -> str | None:
+    """The source's own issue time, when its response states one."""
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return None
+    if source == "nws":
+        p = d.get("properties", {}) if isinstance(d, dict) else {}
+        return p.get("updateTime") or p.get("generatedAt") or p.get("issuanceTime") or d.get("updated")
+    return None
+
+
+# ---------------------------------------------------------------- products
+
+def nws_products(conn: sqlite3.Connection, ua: str) -> list[tuple[str, str, str]]:
+    """(product, api, url) for this run. Refreshes the /points lookup once a day."""
+    age = now() - int(meta(conn, "points_fetched_utc") or 0)
+    grid = meta(conn, "points_urls")
+    if grid is None or age > POINTS_MAX_AGE:
+        f = fetch(f"https://api.weather.gov/points/{LAT},{LON}", ua, "application/geo+json")
+        if f.body:
+            p = json.loads(f.body)["properties"]
+            grid = json.dumps({k: p[k] for k in ("forecast", "forecastHourly", "forecastGridData")}
+                              | {"office": p["gridId"]})
+            set_meta(conn, "points_urls", grid)
+            set_meta(conn, "points_fetched_utc", str(now()))
+    if grid is None:
+        return []
+    g = json.loads(grid)
+    return [
+        ("forecast", "nws/gridpoints/forecast", g["forecast"]),
+        ("forecast_hourly", "nws/gridpoints/forecast/hourly", g["forecastHourly"]),
+        ("gridpoint", "nws/gridpoints", g["forecastGridData"]),
+        ("afd", "nws/products/AFD", f"https://api.weather.gov/products/types/AFD/locations/{g['office']}/latest"),
+        ("alerts", "nws/alerts/active", f"https://api.weather.gov/alerts/active?point={LAT},{LON}"),
+    ]
+
+
+ALL_PRODUCTS = [("nws", p) for p in ("forecast", "forecast_hourly", "gridpoint", "afd", "alerts")] \
+             + [("open-meteo", "models")]
+
+
+# ---------------------------------------------------------------- collect
+
+def record_gaps(conn: sqlite3.Connection, run_id: int, slot: int) -> int:
+    """Store every hourly slot missed since each product's last row, as a gap."""
+    total = 0
+    for source, product in ALL_PRODUCTS:
+        last = conn.execute("select max(slot_utc) from captures where source = ? and product = ?",
+                            (source, product)).fetchone()[0]
+        if last is None:
+            continue                              # first run for this product: nothing missed yet
+        missed = list(range(last + SLOT, slot, SLOT))[-MAX_GAP_SLOTS:]
+        conn.executemany(
+            "insert or ignore into captures (run_id, slot_utc, source, product, api, ok, gap_reason) "
+            "values (?, ?, ?, ?, '-', 0, 'not_run')",
+            [(run_id, s, source, product) for s in missed])
+        total += len(missed)
+    return total
+
+
+def capture(conn, run_id, slot, source, product, api, url, ua, accept) -> str:
+    done = conn.execute("select ok from captures where slot_utc = ? and source = ? and product = ?",
+                        (slot, source, product)).fetchone()
+    if done and done[0] == 1:
+        return f"{source}/{product}: already captured this hour"
+    t0 = now()
+    f = fetch(url, ua, accept)
+    sha = store_body(conn, f.body) if f.body else None
+    conn.execute(
+        "insert into captures (run_id, slot_utc, source, product, api, url, requested_utc, received_utc,"
+        " http_status, ok, gap_reason, issued, body_sha256) values (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+        " on conflict(slot_utc, source, product) do update set run_id=excluded.run_id, api=excluded.api,"
+        " url=excluded.url, requested_utc=excluded.requested_utc, received_utc=excluded.received_utc,"
+        " http_status=excluded.http_status, ok=excluded.ok, gap_reason=excluded.gap_reason,"
+        " issued=excluded.issued, body_sha256=excluded.body_sha256",
+        (run_id, slot, source, product, api, url, t0, now(), f.status, 1 if sha else 0,
+         None if sha else f.error, issued_time(source, product, f.body) if f.body else None, sha))
+    conn.commit()
+    return f"{source}/{product}: " + (f"ok {len(f.body):,} bytes" if sha else f"GAP {f.error}")
+
+
+def cmd_collect() -> None:
+    conn = open_store()
+    contact = meta(conn, "contact")
+    if not contact:
+        sys.exit("store has no contact; NWS requires one in the User-Agent")
+    ua = f"(SoledadWX forecast collector {COLLECTOR_VERSION}, {contact})"
+    t = now()
+    slot = slot_of(t)
+    run_id = conn.execute("insert into runs (started_utc, version) values (?, ?)",
+                          (t, COLLECTOR_VERSION)).lastrowid
+    gaps = record_gaps(conn, run_id, slot)
+    conn.commit()
+    lines = [f"run {run_id} at {iso(t)}, slot {iso(slot)}; {gaps} missed slot-products recorded as gaps"]
+    for product, api, url in nws_products(conn, ua):
+        lines.append(capture(conn, run_id, slot, "nws", product, api, url, ua, "application/geo+json"))
+    lines.append(capture(conn, run_id, slot, "open-meteo", "models", "open-meteo/v1/forecast",
+                         OM_URL, ua, "application/json"))
+    conn.execute("update runs set finished_utc = ?, gap_slots = ? where id = ?", (now(), gaps, run_id))
+    conn.commit()
+    conn.close()
+    print("\n".join(lines))
+
+
+def cmd_status() -> None:
+    conn = open_store()
+    print("runs:", conn.execute("select count(*), min(started_utc), max(started_utc) from runs").fetchone())
+    for row in conn.execute("""select source, product, sum(ok), sum(1 - ok), max(case when ok then slot_utc end)
+                               from captures group by source, product order by source, product"""):
+        last = iso(row[4]) if row[4] else "-"
+        print(f"  {row[0]:<10} {row[1]:<16} captured {row[2]:>5}  gaps {row[3]:>5}  last {last}")
+    size = conn.execute("select count(*), coalesce(sum(bytes), 0), coalesce(sum(length(gz)), 0) from bodies").fetchone()
+    print(f"bodies: {size[0]} unique, {size[1]:,} bytes raw, {size[2]:,} stored")
+    conn.close()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("init").add_argument("--contact", required=True)
+    sub.add_parser("collect")
+    sub.add_parser("status")
+    a = ap.parse_args()
+    {"init": lambda: cmd_init(a.contact), "collect": cmd_collect, "status": cmd_status}[a.cmd]()
+
+
+if __name__ == "__main__":
+    main()
