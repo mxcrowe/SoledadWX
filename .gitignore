@@ -82,3 +82,6 @@ Dashboard/Barograph/model/tex/
 Dashboard/Barograph/renders/
 Dashboard/Gauges/model/tex/
 Dashboard/Gauges/renders/
+
+# Claude Code: per-machine settings (model pin, local permissions); never in the public repo
+.claude/settings.local.json
