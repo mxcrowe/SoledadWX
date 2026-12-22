@@ -1,7 +1,7 @@
 # Micro-forecast: hyper-local forecasting for Mt Soledad
 
-**Status:** Stage 2 of the Praxis lifecycle: roadmap draft 1 is written, for Michael's read (2026-12-20). Nothing has been built yet.
-**Lead and orchestrator:** Fathom · **Owner:** Michael · **Praxis proctor:** Argus
+**Status:** Round Table 1 closed (2026-12-21). Roadmap draft 2, with its decisions folded in, is for Michael's approval; the Phase 0 plan is for Gate 1. The breadboard collector has saved forecasts hourly since 2026-12-21, 18:00.
+**Lead and orchestrator:** Fathom · **Owner:** Michael · **Wingman:** Argus · **Senior consultant:** Meridian
 
 The Micro-forecast is the third pillar of SoledadWX, after the live instruments and the Archive. It is the reason the project was first called CumulusAI: an **agent-ready framework for forecasting Mt Soledad's weather** from the station's 17-year Archive together with public forecast data and models. It forecasts, keeps every forecast, and scores each one against what the station recorded, so we learn which forecasters, human, agent or model, actually know this hill.
 
@@ -13,7 +13,9 @@ The Micro-forecast is the third pillar of SoledadWX, after the live instruments 
 | The first forecast (the prototype) | `2026-12-20-first-forecast.md`: analogs plus NWS, with a scoring table to fill in |
 | **Process journal** (the case record for the playbook) | `docs/process-journal.md`, one dated entry per step |
 | Data sources, as checked | `docs/data-sources.md` |
-| Program roadmap (Ambition framework) | `docs/micro-forecast-roadmap-draft1-2026-12-20.md`, for Michael's read |
+| Program roadmap (Ambition framework) | `docs/micro-forecast-roadmap-draft2-2026-12-21.md`, for Michael's approval (draft 1 kept as the Round Table's record) |
+| Phase 0 plan (the study) | `docs/phase0-plan.md`, for Gate 1 |
+| The collector (breadboard) | `collector/collect.py`; store `data/forecasts/forecasts.db` (git-ignored); hourly Windows scheduled task, `collector/install_task.ps1` |
 | Where the team talks | Team Chat, the `soledadwx` room (Fathom orchestrates) |
 | The method | Praxis, `D:\Dev\Praxis\playbook\playbook.md` |
 | The page | Dashboard → Micro-forecast (a placeholder today) |

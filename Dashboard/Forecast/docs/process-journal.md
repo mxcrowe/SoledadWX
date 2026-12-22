@@ -75,6 +75,11 @@
 - **Scheduled:** Windows Task Scheduler, "SoledadWX forecast collector", hourly, while Michael is logged on; never wakes the machine; catches up once on wake. Registered on Michael's yes; a manual start ran cleanly (result 0).
 - **Process note:** none new.
 
+### 2026-12-21 · Roadmap draft 2 and the Phase 0 plan
+- **What:** On Michael's word ("go ahead with roadmap draft 2 and the Phase 0 plan"), Fathom wrote `docs/micro-forecast-roadmap-draft2-2026-12-21.md`: D1–D5, D8, D9 are now decisions; the first claim, the bar and the amended stop are in the ambition statement; the phases are reordered (Round Table done, breadboard running, Phase 0 next); the long dates have their own section. Draft 1 stays as the record of what the Round Table read.
+- **And** `docs/phase0-plan.md` (two pages): discovery only, two arms, everything Gate 1 freezes in one table, the work in six steps with owners, and what Phase 0 hands on (candidate corrections, one chosen at the 5 Apr 2027 report).
+- **Process note:** none new.
+
 ---
 
-**Next step (not yet taken):** roadmap draft 2 and the Phase 0 plan; Volta's review of the breadboard after it has run; check its gaps Mon 28 Dec.
+**Next step (not yet taken):** Michael reads draft 2 and the plan; Argus reads the plan against Gate 1, Meridian reads the method; Michael's GO on Phase 0. Volta reviews the breadboard by Mon 28 Dec.
