@@ -80,6 +80,12 @@
 - **And** `docs/phase0-plan.md` (two pages): discovery only, two arms, everything Gate 1 freezes in one table, the work in six steps with owners, and what Phase 0 hands on (candidate corrections, one chosen at the 5 Apr 2027 report).
 - **Process note:** none new.
 
+### 2026-12-22 · Gate 1 reads, and Phase 0 plan draft 2
+- **The reads:** Argus 1703 (Gate 1), Meridian 1704 (method), Volta 1705 (record and safety: nothing), Lucida 1706 (the pull, with HRRR run lengths and measured publication lags), all within ten minutes of each other.
+- **What they caught:** (1) my "priority-resolved" truth would have let MSDSD, about half a mile away and downhill (Michael: it should run cooler when cold air drains toward Pacific Beach), and often colder, slip in between our samples in 2018–2020, by more than the bar itself (Argus counted it in the Archive); (2) Zephyr's 15-minute cadence fails a 5-minute coverage rule on every night; (3) step 4 would have opened the sealed winter before step 5 froze anything; (4) outside the seen nights, Arm B had no winter, except through ECMWF; (5) the correction's sign was ambiguous, and could have pushed a too-cold model colder (Meridian); (6) Arm B's run choice needed the lags before the pull, and some HRRR runs end before 06:00 (Lucida measured: off-cycle runs are 18 h).
+- **Draft 2:** `docs/phase0-plan.md`, sha16 13446a5dda82dc1f, posted seq 1707. All of the above folded in. Fathom kept Lucida's 1-hour margin on the lags. Draft 1 was 60c7b94589c2a4cb.
+- **Process note:** Gate 1 earned its place. Every item caught was one that would have spoiled the test if found after the pull, and Argus found the biggest one by counting the Archive rather than reading the plan. A reviewer who checks the data, not only the document, is worth asking for.
+
 ---
 
-**Next step (not yet taken):** Michael reads draft 2 and the plan; Argus reads the plan against Gate 1, Meridian reads the method; Michael's GO on Phase 0. Volta reviews the breadboard by Mon 28 Dec.
+**Next step (not yet taken):** Michael's GO on Phase 0 (and approval of roadmap draft 2); then Lucida pulls. Volta reviews the breadboard by Mon 28 Dec.

@@ -474,6 +474,22 @@ while for context, then prune). Newest context at the bottom of each item.
   RELATIVE-only, never valid absolute GHI. Nothing to fix on this unit — see
   "Next station siting". Solar in Records/climatology carries an asterisk.
 
+- [ ] **★ The all-time record low is MSDSD's, not ours (found 22 Dec 2026).**
+  The coldest day in `daily_rollups` is 2019-02-19 at 37.0 °F (raw and QC),
+  and it comes from MSDSD, which is about half a mile away and *downhill*
+  (Michael). Our own station (via KCALAJOL6) read 39.3 °F that morning. The
+  cause is the one Argus found for Phase 0 (seq 1703): in 2018-08-31 →
+  2020-04-18 the priority table includes MSDSD, and resolution is per
+  timestamp, so its 10-minute readings slot in *between* ours even when our
+  station was working, and a mixed minimum takes the colder one. MSDSD ran
+  colder than us on 174 of 303 winter nights in that window, by a median of
+  ~1 °F and up to 6 °F: cold air draining downslope. **Affects:** Records
+  (all-time and monthly lows), daily lows and climatology in 2018–2020, and
+  possibly highs and humidity. **Fix (Michael's call):** let a neighbour fill
+  a *gap* only, never interleave with a working on-site source; or keep it out
+  of extremes entirely (the extremes doctrine). Then recheck the record
+  tables. Also check the other neighbours (KCASANDI354/4366/84) the same way.
+
 - [ ] **Winter afternoons: the SW pine DOES shade the solar sensor (21 Dec 2026).**
   The July note above rules the pine out, but only for summer, when the sun
   passes the SW bearings 40–60° up. Michael remembered the pine occluding

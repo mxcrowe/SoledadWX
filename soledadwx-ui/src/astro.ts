@@ -34,7 +34,10 @@ function sunEvent(date: Date, rising: boolean, zenith: number): Date | null {
   let UT = T - lngHour;
   UT = ((UT % 24) + 24) % 24;
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  d.setUTCMinutes(Math.round(UT * 60));
+  // Keep full precision: rounding each event to the minute made day length
+  // flicker by a minute and gave a wrong-signed "Tomorrow" near the solstices,
+  // when the true daily change is only seconds. Displays round for themselves.
+  d.setUTCMilliseconds(Math.round(UT * 3600000));
   return d;
 }
 
@@ -255,9 +258,21 @@ export const CARDINALS = [
 ];
 export const cardinal = (d: number) => CARDINALS[Math.round(d / 22.5) % 16];
 
+/** Time of day to the nearest minute (toLocaleTimeString alone truncates). */
 export const fmtHM = (d: Date | null) =>
   d
-    ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+    ? new Date(Math.round(d.getTime() / 60000) * 60000)
+        .toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
     : "--:--";
-export const fmtDur = (min: number) =>
-  `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, "0")}`;
+/** Minutes as h:mm, rounded once (so 599.7 min reads 10:00, never 9:60). */
+export const fmtDur = (min: number) => {
+  const m = Math.round(min);
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+};
+/** A day-length change, signed: "+4 s" near the solstices, "-1 min 52 s" near the equinoxes. */
+export const fmtDelta = (min: number) => {
+  const s = Math.round(min * 60);
+  const sign = s < 0 ? "-" : "+";
+  const a = Math.abs(s);
+  return a < 60 ? `${sign}${a} s` : `${sign}${Math.floor(a / 60)} min ${a % 60} s`;
+};

@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { astro, cardinal, clearSkyEnergyKwh, cloudBaseFt, fmtDur, fmtHM, heatIndexF, skyState, SOLAR_CLEAR_CAPTURE, solarAltitudeDeg, windChillF } from "./astro";
+import { astro, cardinal, clearSkyEnergyKwh, cloudBaseFt, fmtDelta, fmtDur, fmtHM, heatIndexF, skyState, SOLAR_CLEAR_CAPTURE, solarAltitudeDeg, windChillF } from "./astro";
 import { DialGauge } from "./DialGauge";
 import { fmtKt, toKt, WIND_RUN_UNIT, WIND_UNIT } from "./units";
 import type { WeatherReading } from "./App";
@@ -391,7 +391,7 @@ export default function Console({ reading }: { reading: WeatherReading | null })
         <span>Sunset {fmtHM(a.sunset)}</span>
         <span>Dusk {fmtHM(a.dusk)}</span>
         <span>Day length {fmtDur(a.dayLengthMin)}</span>
-        <span>Tomorrow {a.tomorrowDeltaMin >= 0 ? "+" : ""}{Math.round(a.tomorrowDeltaMin)} min</span>
+        <span>Tomorrow {fmtDelta(a.tomorrowDeltaMin)}</span>
         <span>🌙 {a.moonPhaseName}, {Math.round(a.moonIllum * 100)}% lit, {Math.round(a.moonAge)} days old</span>
         <span>Cloud base {r?.tempf != null && r?.dewPoint != null ? `${cloudBaseFt(r.tempf, r.dewPoint).toLocaleString()} ft` : "--"}</span>
       </div>
