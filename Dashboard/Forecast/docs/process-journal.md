@@ -86,6 +86,24 @@
 - **Draft 2:** `docs/phase0-plan.md`, sha16 13446a5dda82dc1f, posted seq 1707. All of the above folded in. Fathom kept Lucida's 1-hour margin on the lags. Draft 1 was 60c7b94589c2a4cb.
 - **Process note:** Gate 1 earned its place. Every item caught was one that would have spoiled the test if found after the pull, and Argus found the biggest one by counting the Archive rather than reading the plan. A reviewer who checks the data, not only the document, is worth asking for.
 
+### 2026-12-22 · The plan's own hash
+- **What:** Fathom edited the plan after posting it in 1707 (the MSDSD distance and "downhill", from Michael). Argus checked the file on disk and found a different hash (seq 1711): "Please post the hash of the version Michael is approving, so his GO, Lucida's pull and the journal all name the same bytes."
+- **Fathom** posted the current hash and the one sentence that changed (seq 1774, 23 Dec).
+- **Process note:** freezing a document means freezing its bytes. A GO names a hash, and any edit after posting gets a new hash posted before anyone acts on it.
+
+### 2026-12-23 · GO on Phase 0, and step 3
+- **Michael:** "GO on Phase 0, sha16 387d4805e0ae9ef2." Fathom checked the file on disk against the hash, then carried the GO to the room (seq 1775). Phase 0 is open; Lucida has the pull.
+- **Step 3 (Fathom):** `Dashboard/Forecast/phase0/station_nights.py` built `data/forecasts/phase0/station_nights.csv` (sha16 4199a35ca9a0073e; 3,582 nights, 2017-03-01 to 2026-12-20) and `truth_record.json` (sha16 930a7245351209d1; the Archive's state, the rules, the counts), from the Archive read-only, on-site sources only. Posted seq 1776.
+- **Checks:** clock-change nights are 13 h and 11 h as they should be; the eligible-night counts per winter match Argus's independent count in 1703 exactly (83, 98, 93, 109, 113, 148, 141, 147); the "record low" night of 2019-02-18 reads 41.4 °F on-site, not MSDSD's 37.0.
+- **Also:** `data/forecasts/` is now git-ignored: the store holds the NWS contact, and pulls are large. Scripts and docs stay in git.
+- **Process note:** none new.
+
+### 2026-12-23 · Steps 1, 2 and 4 (Lucida), and two rulings on frozen rules
+- **Lucida (seq 1777, commit 2c2b610):** the pull (manifest sha16 943941f84ee70b3e; 32 Arm A files; 2,150 Arm B nights, 4 with no run, 153 recorded fallbacks), the data dictionary, and the raw errors with 2025–26 sealed out. Headline: every model but GFS runs too cold on winter nights, by 3.5–4.5 °F in Arm A, two to three times its summer error, and the error grows through the night; GFS runs warm all year. Arm B, at decision lead, is in the same family.
+- **Ruling 1, the coverage clause** ("every corresponding model hour present", §2). It means the *forecast* must have every hour of the night, and Lucida's step 4 already applies it (a night is skipped if any model hour is null). Station eligibility stays as shipped. *Separately*, the station-side diagnostic (`min_modelhour_f`) was missing on 1,374 eligible nights because Fathom's step 3 matched each hour to a sample within *half* a cadence, and 5-minute timestamps jitter across the hour. **Change:** within one cadence. *Disclosed:* this was decided after Lucida's diagnostic numbers were seen. It touches only the diagnostic, not the primary truth, the eligibility or the bar.
+- **Ruling 2, PDT and the picks.** The frozen thing is the rule (init + 22 Dec measured lag + 1 h ≤ 18:00 *local*, reaching 06:00); the picks in §2 were derived for 18:00 PST. In PDT, 18:00 local is 01Z, so on PDT nights the rule moves two picks: IFS to 12Z, and NBM to the latest cycle that passes, which is 23Z E (NBM runs hourly; 23Z + 0.95 h + 1 h = 00:57Z), or the next earlier cycle Single Runs actually holds. Checked: HRRR 21Z, GFS 18Z, IFS 0.25° 12Z and RRFS 12Z still pass in PDT. **Lucida re-pulls those nights by the rule.** The lags stay the 22 Dec measurements, as frozen; Lucida's 23 Dec recheck is recorded, not used.
+- **Process note:** a frozen rule with an example table invites the table to be read as the rule. Freeze the rule, and label derived tables as illustrations.
+
 ---
 
-**Next step (not yet taken):** Michael's GO on Phase 0 (and approval of roadmap draft 2); then Lucida pulls. Volta reviews the breadboard by Mon 28 Dec.
+**Next step (not yet taken):** step 3's diagnostic rebuilt; Lucida's PDT re-pull and step 4 rerun; Meridian's read of the step 5 freeze. Volta reviews the breadboard by Mon 28 Dec. Score the first forecast after midnight tonight.

@@ -85,3 +85,6 @@ Dashboard/Gauges/renders/
 
 # Claude Code: per-machine settings (model pin, local permissions); never in the public repo
 .claude/settings.local.json
+
+# Micro-forecast data: the collector's store (holds the NWS contact) and Phase 0 pulls/products stay on Matrix
+data/forecasts/
