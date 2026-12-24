@@ -30,13 +30,17 @@ A thought experiment that became the seed of the Micro-forecast pillar. Issued o
 }
 ```
 
-## Scoring (to fill in)
+## Scoring
+
+Scored 24 Dec 2026, 10:35, against the station's own Ambient data (on-site only), by Fathom. One forecast, not a finding.
 
 | Call | Fathom | NWS | Station observed | Verdict |
 |---|---|---|---|---|
-| Rain, Mon 21 Dec | 0.10–0.30 in | light, 81 % | | |
-| Peak gust, Mon | 25–35 mph | 20–35 mph | | |
-| Pressure low, Mon | ~29.75 | — | | |
-| Lowest temp, Tue–Wed | 46–49 °F | 40–42 °F | | |
-| Highs, Tue–Christmas | 60–64 °F | 60–66 °F | | |
-| Humidity, Thu 24 Dec | < 40 % | — | | |
+| Rain, Mon 21 Dec | 0.10–0.30 in | light, 81 % | 0.33 in (two bursts, 08:10–08:30 and 22:00–22:05) | Fathom: just over the range, a miss by 0.03 in. NWS: rain came, as called. |
+| Peak gust, Mon | 25–35 mph | 20–35 mph | 37.4 mph at 12:00 | Both just over: a miss by 2.4 mph. |
+| Pressure low, Mon | ~29.75 | — | 29.77 inHg at 18:04, then up to 29.85 by midnight | Fathom: within 0.02. The rise was steady, not sharp. |
+| Lowest temp, Tue–Wed | 46–49 °F | 40–42 °F | 46.0 °F, Wed 05:30 (no gaps in the window) | Fathom: inside, at the bottom edge. NWS: 4 °F too cold. |
+| Highs, Tue–Christmas | 60–64 °F | 60–66 °F | So far: 58.5 Tue, 59.7 Wed, 60.1 Thu 10:29 | Open until midnight Christmas night. Tue and Wed ran 0.3–1.5 °F under both ranges. |
+| Humidity, Thu 24 Dec | < 40 % | — | So far: average 22.7 % (284 readings to 10:31) | Open until midnight. On course to verify. |
+
+**So far:** two calls inside or within a hair (the low and the pressure), two just over the top (rain and gust), one under (the early highs), one open. The low is the one that matters for Phase 0: the hilltop stayed above the cold pooling, as forecast, and NWS's point forecast was 4 °F too cold. That's the same direction as the models' winter bias in step 4. One night is an anecdote; Phase 0 is the evidence.

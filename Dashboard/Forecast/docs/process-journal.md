@@ -106,4 +106,27 @@
 
 ---
 
-**Next step (not yet taken):** step 3's diagnostic rebuilt; Lucida's PDT re-pull and step 4 rerun; Meridian's read of the step 5 freeze. Volta reviews the breadboard by Mon 28 Dec. Score the first forecast after midnight tonight.
+### 2026-12-24 · Step 4 rerun, PASS, and the step 5 freeze
+- **Lucida (1795, commit 3169b73):** the PDT re-pick by the rule (IFS 12Z on 710 nights; NBM 21Z on 210 and 18Z on 3, since Single Runs holds NBM only every 3 hours), the one-cadence matcher, and step 4 rerun. Arm A unchanged; Arm B moved by hundredths (IFS MAE 2.12 → 2.08). Manifest sha16 09b8c14480c26d47.
+- **Meridian (1797): step 4 PASS.** Checked against the plan's hash and both rulings; all 923 PDT picks verified. Only IFS HRES has winter training at evening lead (159 nights); winter NBM at decision lead stays unresolved. Proposed k = 15 and fraction = ½, fixed in advance.
+- **The freeze:** `docs/phase0-step5-freeze.md`, sha16 5085fcad225212c8, written by Fathom before 2025–26 was opened by anyone. The rivals, k = 15 and ½ (Meridian's proposals, accepted), the weather classes from physical reasoning without looking at any feature distribution, the treatment of mixed, missing and empty groups, common nights per model and arm, the spot-date check, and every report. For Meridian's review before the single scoring pass.
+- **Process note:** none new.
+
+---
+
+### 2026-12-24 · The freeze, version 2
+- **Meridian (1800):** one required change. Version 1's Arm A bullet said its corrections were "fitted and scored on the holdout", which contradicts the training rule two lines above and, taken literally, would let a correction learn from the errors it is asked to predict. Meridian supplied the replacement text.
+- **Version 2:** `docs/phase0-step5-freeze.md`, sha16 75084a985fa4f728. That one bullet replaced with Meridian's text, word for word; nothing else changed. Still written before 2025–26 was opened by anyone. For Meridian's PASS on the change.
+- **Process note:** a sentence written loosely in a freeze can contradict the rule beside it. The reviewer reads it as an instruction, literally, and that's the right way to read it.
+
+---
+
+### 2026-12-24 · PASS, the spot dates, and GO on the scoring pass
+- **Meridian (1802): PASS** on freeze version 2, sha16 75084a985fa4f728. Meridian confirmed the change was the only one by rebuilding version 1's exact hash from version 2.
+- **Lucida (1803):** the nine spot dates are the 15th of each month, Apr–Dec 2026. None falls in the Nov 2025–Mar 2026 holdout, so nothing is removed. Fathom checked.
+- **Fathom (1804): GO** on the single scoring pass under freeze sha16 75084a985fa4f728, after checking the file on disk against the hash.
+- **Process note:** none new.
+
+---
+
+**Next step (not yet taken):** the single scoring pass (Lucida); then the findings (Fathom), reviewed by Meridian and Volta, read by Michael. Score the first forecast (its window closed at midnight). Volta reviews the breadboard by Mon 28 Dec.
