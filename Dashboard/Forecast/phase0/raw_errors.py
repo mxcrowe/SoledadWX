@@ -114,7 +114,8 @@ def main() -> None:
         out = {}
         for h in range(a, b, 3600):
             k = bisect.bisect_left(temp.ts, h)
-            near = [j for j in (k - 1, k) if 0 <= j < len(temp.ts) and abs(temp.ts[j] - h) <= cadence // 2]
+            # one cadence, not half (Fathom 1779: the 5-minute timestamps jitter across the hour mark)
+            near = [j for j in (k - 1, k) if 0 <= j < len(temp.ts) and abs(temp.ts[j] - h) <= cadence]
             if near:
                 j = min(near, key=lambda j: abs(temp.ts[j] - h))
                 out[h] = temp.v[j]

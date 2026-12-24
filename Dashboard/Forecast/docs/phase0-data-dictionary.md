@@ -33,7 +33,7 @@
 ### Notes per model
 
 - **`ncep_hrrr_conus`** — synoptic cycles 00/06/12/18Z have a 48 h horizon; the off-cycle 03/09/15/21Z runs have **18 h**. The pick (21Z E) ends 15Z E+1, reaching 06:00 local with an hour to spare in PST. 8 cycles a day.
-- **`ncep_nbm_conus`** — 6-hourly runs (00/06/12/18Z); first valid hour is init + 1 h; horizon ≥ 239 h.
+- **`ncep_nbm_conus`** — 6-hourly runs listed (00/06/12/18Z), but the Single Runs archive also serves 03/09/15/21Z (observed 24 Dec; 22–23Z return 400); first valid hour is init + 1 h; horizon ≥ 239 h.
 - **`ncep_gfs_global`** — 6-hourly runs; horizon ≥ 240 h. (The static metadata file is `ncep_gfs013`; `ncep_gfs_global/static/meta.json` 404s.)
 - **`ecmwf_ifs`** — 144 h horizon (145 values). Runs 00/06/12/18Z **from ~8 Aug 2024**; before that only 00Z and 12Z exist. The Arm B pick is 18Z; nights before 2024-08-08 fall back to 12Z.
 - **`ecmwf_ifs025`** — native resolution 3 h (temporal_resolution 10800 s); the API answers the `hourly` request with hourly values. 144 h horizon; 4 cycles a day.
@@ -52,7 +52,7 @@ The Plan §2 row: latest run with `init + measured lag + 1 h ≤ 18:00 local` th
   - `ecmwf_ifs` 18Z does not exist before 2024-08-08 → nights 2024-03-14 → 2024-08-07 fall back to 12Z.
   - `ncep_rrfs_conus` single runs start 2026-09-26 → RRFS Arm B starts there.
   - individual nights where the picked run is missing (recorded per entry with `attempts`).
-- **DST (PDT) note:** the picks were derived for 18:00 PST. In PDT months (Mar–Nov) the same cycle sits one hour closer to 18:00 local: by the 22 Dec lags, NBM 00Z E+1 is available 17:57 PDT (3 minutes before 18:00) and ECMWF IFS 18Z at 17:26 PDT. Both still precede 18:00; the picks were kept as frozen. (If a margin is wanted in summer, the rule would pick NBM 18Z and IFS 12Z.)
+- **DST (PDT) — ruled 23 Dec (Fathom 1779), re-picked 24 Dec:** the rule is `init + lag + 1 h ≤ 18:00 local`, and 18:00 local is 01:00Z in PDT. On PDT nights (`start_utc` hour 1) the rule picks **ECMWF IFS 12Z E** (18Z + 6.46 + 1 = 01:28Z fails) and **NBM the latest cycle ≤ 23Z E that Single Runs holds** (23Z + 0.95 + 1 = 00:57Z). HRRR 21Z E, GFS 18Z E, IFS 0.25° 12Z E and RRFS 12Z E still pass and are unchanged. The NBM archive holds 3-hourly cycles (00/03/06/09/12/15/18/21Z observed; 22–23Z not held); 21Z exists on all but one PDT night (2026-06-10 → 18Z). Lags stay the 22 Dec measurements. Each repicked entry carries `pdt_repick` in the manifest (old run/file/sha kept); `run_pick` is the new first candidate and `fallback` is true when the archive lacked it.
 
 ## Files
 
