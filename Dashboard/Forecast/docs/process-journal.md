@@ -129,4 +129,32 @@
 
 ---
 
-**Next step (not yet taken):** the single scoring pass (Lucida); then the findings (Fathom), reviewed by Meridian and Volta, read by Michael. Score the first forecast (its window closed at midnight). Volta reviews the breadboard by Mon 28 Dec.
+### 2026-12-24 · The single pass, and the findings
+- **Lucida (1805, commit 7622818):** the single scoring pass under freeze 75084a985fa4f728. 147 common holdout nights, no exclusions. Report sha16 e50bf054cf8db1a7.
+- **Findings (step 6):** `docs/phase0-findings.md`, sha16 3a1218524b3f0f1d, by Fathom. The simple pooled correction works out of sample for every model (ECMWF HRES at 6 pm: 4.20 → 2.82); the splits add nothing; the now-error nudge helps less; NBM at 6 pm is unresolved; corrected GFS is the best short-lead forecast, which is unresolved at 6 pm; possible drift is flagged. For Meridian, then Volta, then Michael.
+- **First forecast scored**, four of six windows: the low inside the range (46.0 °F; NWS 4 °F too cold); highs and humidity open to Christmas night.
+- **Process note:** three wording checks against the tables before posting (a range that missed NBM's February, "a third" that was 40 %, "0.15" that was 0.2). Read every number back against its table.
+
+---
+
+### 2026-12-25 to 27 · The front door, and Lucida's number check
+- **Argus (1842):** proportion read. Right for reviewers; for Michael, add a short front door. Added: "For Michael, first" (sha16 41f3d34ebd378f6e, 1843). No new claims.
+- **Lucida (1847):** every table quoted exactly. Fixes taken: summer ratio "two to three times" was 2.3–5.0× (Lucida's own sentence from 1777, quoted faithfully); RRFS −4.15 rounds to −4.1; the evening-to-dawn growth quoted was the all-season series, and on winter nights it's about 1 °F at 18:00 to 4–5 °F by dawn; the range is 3½–4¼, not 4½; the drift sentence overstated ECMWF's trend.
+- **Findings now sha16 af5fe720646e7178.**
+- **Process note:** a number quoted from someone else's prose carries their scope with it. Check what set it was computed on (here, all seasons, not winter) before putting it in a winter paragraph.
+
+---
+
+### 2026-12-27 · Meridian's review of the findings
+- **Meridian (1868):** checked all four step 5 hashes against the manifest, the fit, cutoff and pairing code, and the nightly errors; all six estimable series share the same 147 dates; the pooled IFS result stands. Exact edits requested, all taken:
+  - §3 replaced with Meridian's text, word for word: no paired interval between arms, no cross-arm test, no explanation for the raw gap; transfer to other models open. Version 1's "no worse" was wrong in the corrected estimate (2.82 vs 2.80 goes the other way).
+  - "Pooled reduced MAE by 0.85–1.88 °F"; pooled is carried because no split showed a consistent advantage. The intervals compare with raw and can't establish equivalence among rivals (NBM marine 2.44 vs pooled 2.60).
+  - Arm B labelled reconstructed (159 IFS training nights); 49–50 seen nights for the others; the collector records while awake, and archive recovery can't prove receipt by 18:00.
+  - IFS is the only *model* ranked at evening lead; GFS leads the pooled rows, not every rival; this winter informs selection, the formal NBM comparison is April 2028; estimation nights kept apart from evaluation nights; the now-error-on-pooled combination labelled a fresh hypothesis that could count a persistent bias twice.
+- **Disclosure:** the freeze (§1) promised the model-hour diagnostic beside primary truth on the holdout. The step 5 report, results and script don't include it for the holdout. An omission against the freeze; it doesn't change the primary scores or justify another scoring pass. Disclosed in the findings, §7.
+- **Findings now sha16 7fccc2d6c62d55c3.**
+- **Process note:** "within the intervals" is not "equivalent". An interval against raw says nothing about two rivals' difference.
+
+---
+
+**Next step (not yet taken):** Volta's claims review of the findings (sha16 7fccc2d6c62d55c3) and breadboard review; then Michael. Gaps check with Michael Mon 28 Dec. Wind steadiness check after the re-rig (27 Dec, 11:30).

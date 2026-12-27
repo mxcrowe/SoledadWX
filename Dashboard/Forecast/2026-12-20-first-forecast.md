@@ -32,7 +32,7 @@ A thought experiment that became the seed of the Micro-forecast pillar. Issued o
 
 ## Scoring
 
-Scored 24 Dec 2026, 10:35, against the station's own Ambient data (on-site only), by Fathom. One forecast, not a finding.
+Scored against the station's own Ambient data (on-site only), by Fathom: four calls on 24 Dec at 10:35, the last two on 27 Dec, after their windows closed on Christmas night. No gaps over 15 minutes in any window. One forecast, not a finding.
 
 | Call | Fathom | NWS | Station observed | Verdict |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Scored 24 Dec 2026, 10:35, against the station's own Ambient data (on-site only)
 | Peak gust, Mon | 25–35 mph | 20–35 mph | 37.4 mph at 12:00 | Both just over: a miss by 2.4 mph. |
 | Pressure low, Mon | ~29.75 | — | 29.77 inHg at 18:04, then up to 29.85 by midnight | Fathom: within 0.02. The rise was steady, not sharp. |
 | Lowest temp, Tue–Wed | 46–49 °F | 40–42 °F | 46.0 °F, Wed 05:30 (no gaps in the window) | Fathom: inside, at the bottom edge. NWS: 4 °F too cold. |
-| Highs, Tue–Christmas | 60–64 °F | 60–66 °F | So far: 58.5 Tue, 59.7 Wed, 60.1 Thu 10:29 | Open until midnight Christmas night. Tue and Wed ran 0.3–1.5 °F under both ranges. |
-| Humidity, Thu 24 Dec | < 40 % | — | So far: average 22.7 % (284 readings to 10:31) | Open until midnight. On course to verify. |
+| Highs, Tue–Christmas | 60–64 °F | 60–66 °F | Window max 64.9 °F, Thu 24 at 14:26. Daily: 58.5 Tue, 59.7 Wed, 64.9 Thu, 62.6 Fri | Fathom: just over, a miss by 0.9 °F. NWS: inside. Day by day, the range was too warm for Tue and Wed and too cool for Christmas Eve. |
+| Humidity, Thu 24 Dec | < 40 % | — | Average 27.7 % (785 readings; 11–56 %) | Hit: offshore flow came back as called. |
 
-**So far:** two calls inside or within a hair (the low and the pressure), two just over the top (rain and gust), one under (the early highs), one open. The low is the one that matters for Phase 0: the hilltop stayed above the cold pooling, as forecast, and NWS's point forecast was 4 °F too cold. That's the same direction as the models' winter bias in step 4. One night is an anecdote; Phase 0 is the evidence.
+**Final:** three hits (the low, the pressure, the humidity) and three near-misses just outside the range (rain by 0.03 in, gust by 2.4 mph, the week's high by 0.9 °F). Against NWS, where it gave a range: NWS also missed the gust, caught the week's high with its wider range, and missed the low by 4 °F. The ranges were a little too narrow: three misses were all just past an edge, so next time, wider brackets or a stated confidence. The low is the one that matters for Phase 0: the hilltop stayed above the cold pooling, as forecast, and NWS's point forecast was 4 °F too cold. That's the same direction as the models' winter bias in step 4. One night is an anecdote; Phase 0 is the evidence.
