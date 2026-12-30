@@ -20,7 +20,9 @@ The rules this follows (Volta 1687/1693, Meridian 1683, Argus 1688):
 - A failed fetch writes a gap with the HTTP status or error, never a guess.
 - NWS gets an identifying User-Agent with the operator's contact (stored in the
   local store only, never in the repo); its cache headers are honoured for the
-  location lookup. Open-Meteo: one call per slot for all models, far below
+  location lookup. Only NWS gets the contact: Open-Meteo gets the collector's
+  name and version alone (breadboard-2; Volta's review, 27 Dec, found the
+  contact going to both). Open-Meteo: one call per slot for all models, far below
   the free limits. `gfs_seamless` is never requested (it is HRRR, then GFS).
 """
 
@@ -44,7 +46,7 @@ LAT, LON = 32.8192, -117.2406
 STORE_DIR = Path(os.environ.get("SOLEDADWX_FORECAST_DIR")
                  or Path(__file__).resolve().parents[3] / "data" / "forecasts")
 STORE = STORE_DIR / "forecasts.db"
-COLLECTOR_VERSION = "breadboard-1"
+COLLECTOR_VERSION = "breadboard-2"
 SLOT = 3600                 # one capture per product per hour
 MAX_GAP_SLOTS = 24 * 14     # record at most two weeks of missed slots per run
 POINTS_MAX_AGE = 86400      # NWS: Cache-Control max-age on /points
@@ -280,7 +282,8 @@ def cmd_collect() -> None:
     contact = meta(conn, "contact")
     if not contact:
         sys.exit("store has no contact; NWS requires one in the User-Agent")
-    ua = f"(SoledadWX forecast collector {COLLECTOR_VERSION}, {contact})"
+    ua = f"(SoledadWX forecast collector {COLLECTOR_VERSION}, {contact})"   # NWS only
+    om_ua = f"SoledadWX forecast collector {COLLECTOR_VERSION}"           # no contact
     t = now()
     slot = slot_of(t)
     run_id = conn.execute("insert into runs (started_utc, version) values (?, ?)",
@@ -291,7 +294,7 @@ def cmd_collect() -> None:
     for product, api, url in nws_products(conn, ua):
         lines.append(capture(conn, run_id, slot, "nws", product, api, url, ua, "application/geo+json"))
     lines.append(capture(conn, run_id, slot, "open-meteo", "models", "open-meteo/v1/forecast",
-                         OM_URL, ua, "application/json"))
+                         OM_URL, om_ua, "application/json"))
     conn.execute("update runs set finished_utc = ?, gap_slots = ? where id = ?", (now(), gaps, run_id))
     conn.commit()
     conn.close()

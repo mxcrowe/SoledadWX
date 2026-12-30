@@ -157,4 +157,16 @@
 
 ---
 
-**Next step (not yet taken):** Volta's claims review of the findings (sha16 7fccc2d6c62d55c3) and breadboard review; then Michael. Gaps check with Michael Mon 28 Dec. Wind steadiness check after the re-rig (27 Dec, 11:30).
+### 2026-12-30 · Volta's two reviews
+- **Breadboard (1870):** the collector saves what arrived and marks what didn't; no gap stored as a capture, no capture missing its body; every gap so far `not_run`. Five findings:
+  1. **The contact went to Open-Meteo too,** not only NWS: one User-Agent was passed to every fetch. **Fixed 30 Dec** (breadboard-2): Open-Meteo now gets the collector's name and version only. Tested offline: NWS's request carries the contact; Open-Meteo's doesn't. My error: the standing rule was "sent only to NWS", and the code didn't keep it.
+  2. **`issued` is empty for the AFD** (the time is at the top level, not in `properties`) **and for Open-Meteo** (the live response gives no init time; receipt time is what we have). For Phase 2b.
+  3. **A failed `/points` lookup with no cached grid writes no NWS row,** so a later run records those hours as `not_run`, the wrong reason. For Phase 2b.
+  4. **`record_gaps` keeps at most 14 days,** so a longer silence would drop older holes without a row. For Phase 2b.
+  5. **A capture in the 18:00 slot can arrive after 18:00** (the first came at 18:21; the latest delay is 53 min). Any 18:00 decision must use the latest complete capture *received* by 18:00, or mark a gap. The plan already says so; the store keeps `received_utc`, so it can.
+- **Findings' claims (1871):** the body holds. Three front-door sentences were tightened: the opening numbers are short lead, with ECMWF at 6 pm (reconstructed) named; the captures record what *arrived*, and one after 6 pm is not a 6 pm forecast; the first forecast shares only the *direction* with the 147 nights. **Findings now sha16 27b0f2998102b75c.**
+- **Process note:** a privacy rule written in prose isn't kept until the code is checked against it. The reviewer checked; I hadn't.
+
+---
+
+**Next step (not yet taken):** the findings to Michael. Phase 2b takes Volta's items 2–5. Wind steadiness check after the re-rig (27 Dec, 11:30). The gaps check with Michael, rescheduled from 28 Dec.

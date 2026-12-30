@@ -1,16 +1,16 @@
 # Phase 0 findings: what the grid misses at the hilltop
 
-*24 Dec 2026 · Fathom (lead). Step 6 of the Phase 0 plan (sha16 387d4805e0ae9ef2). Built from step 4 (`phase0-raw-errors.md`, Lucida) and the single scoring pass (`phase0-step5-scoring.md`, sha16 e50bf054cf8db1a7, Lucida), under the step 5 freeze (sha16 75084a985fa4f728, Meridian PASS). For review by Meridian (method and claims), then Volta (claims), then Michael. Every number is °F, error = forecast − observed (negative = forecast too cold), and the night is 18:00–06:00 local. Truth is our own station only, never MSDSD or the neighbours. Revised 27 Dec after Lucida's number check (1847) and Meridian's review (1868).*
+*24 Dec 2026 · Fathom (lead). Step 6 of the Phase 0 plan (sha16 387d4805e0ae9ef2). Built from step 4 (`phase0-raw-errors.md`, Lucida) and the single scoring pass (`phase0-step5-scoring.md`, sha16 e50bf054cf8db1a7, Lucida), under the step 5 freeze (sha16 75084a985fa4f728, Meridian PASS). For review by Meridian (method and claims), then Volta (claims), then Michael. Every number is °F, error = forecast − observed (negative = forecast too cold), and the night is 18:00–06:00 local. Truth is our own station only, never MSDSD or the neighbours. Revised 27 Dec after Lucida's number check (1847) and Meridian's review (1868); front door tightened 30 Dec after Volta's claims review (1871).*
 
 ## For Michael, first
 
-- **What we found:** on winter nights the forecast models put the hilltop 3½–4¼ °F too cold. GFS is the exception: it runs about 2 °F warm.
-- **What works:** subtracting the past winters' typical miss cut the error by 0.85–1.88 °F across the tested series, on a winter we had sealed away and opened only once. We're carrying that simple correction because no fancier version showed a consistent advantage.
+- **What we found:** on winter nights the forecast models, at short lead, put the hilltop 3½–4¼ °F too cold. GFS is the exception: it runs about 2 °F warm.
+- **What works:** subtracting the past winters' typical miss cut the short-lead error by 0.85–1.88 °F across the tested series (and ECMWF at 6 pm, the one model we can test there, reconstructed, by 1.38), on a winter we had sealed away and opened only once. We're carrying that simple correction because no fancier version showed a consistent advantage.
 - **What we can't say yet:** whether we beat NBM, the official blend, at 6 pm. This winter informs the choice; the formal comparison is April 2028.
-- **What's happening without you:** the collector records the forecasts hourly while Matrix is awake (since 21 Dec), and this winter's archived 6 pm runs of NBM and GFS can fill in more. An archived run recovered later can't prove it was in hand by 6 pm, so the collector's own captures are the record of what we actually had.
+- **What's happening without you:** the collector records the forecasts hourly while Matrix is awake (since 21 Dec), and this winter's archived 6 pm runs of NBM and GFS can fill in more. An archived run recovered later can't prove it was in hand by 6 pm. The collector's captures, with their receipt times, are the record of what arrived, and a capture received after 6 pm is not a forecast we had at 6 pm.
 - **Your part:** nothing until the freeze on **5 Apr 2027**, when one correction is chosen for the formal season.
 
-Your eye came first. Our first hand-made forecast called this week's low at 46–49 °F against NWS's 40–42, and the station read 46.0. It's one night, not evidence, but it's the same story the 147 sealed nights tell.
+Your eye came first. Our first hand-made forecast called this week's low at 46–49 °F against NWS's 40–42, and the station read 46.0. It's one night, not evidence. What it shares with the 147 sealed nights is only the direction: the hill stayed above the cold the grid and NWS expected.
 
 ## In one paragraph
 
