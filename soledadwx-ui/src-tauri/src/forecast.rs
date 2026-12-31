@@ -392,6 +392,57 @@ pub fn trend(
     Ok(rows)
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+pub struct WrittenPoint {
+    pub writer: String,
+    pub received_utc: i64,
+    pub point: Option<f64>,
+    pub low: Option<f64>,
+    pub high: Option<f64>,
+    pub unit: String,
+}
+
+/// Every written call for exactly this period, oldest first: how each writer's forecast
+/// for one target changed. Bounds must match exactly (Meridian 2076).
+pub fn written_history(
+    variable: &str,
+    start_utc: i64,
+    end_utc: i64,
+) -> Result<Vec<WrittenPoint>, String> {
+    written_history_in(&open()?, variable, start_utc, end_utc)
+}
+
+fn written_history_in(
+    conn: &Connection,
+    variable: &str,
+    start_utc: i64,
+    end_utc: i64,
+) -> Result<Vec<WrittenPoint>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT w.writer, w.received_utc, c.point, c.low, c.high, c.unit
+             FROM written_calls c JOIN written w ON w.capture_id = c.capture_id
+             WHERE c.variable = ?1 AND c.start_utc = ?2 AND c.end_utc = ?3
+             ORDER BY w.received_utc, w.capture_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![variable, start_utc, end_utc], |r| {
+            Ok(WrittenPoint {
+                writer: r.get(0)?,
+                received_utc: r.get(1)?,
+                point: r.get(2)?,
+                low: r.get(3)?,
+                high: r.get(4)?,
+                unit: r.get(5)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,6 +513,8 @@ mod tests {
             p.written.len()
         );
         assert!(p.aggregates.len() > 100);
+        let h = written_history("rain", 1_798_790_400, 1_798_876_800).expect("history");
+        println!("Fathom's New Year's Day rain calls: {h:?}");
         let t = trend("nws-grid", "2027-01-01", "rain", "day").expect("trend");
         println!("NWS 1 Jan rain: {} points, last {:?}", t.len(), t.last());
         assert!(t.len() > 10);
@@ -486,6 +539,27 @@ mod tests {
             .map(|x| (x.writer.as_str(), x.summary.as_str()))
             .collect();
         assert_eq!(got, vec![("arthur", "second"), ("fathom", "mine")]);
+    }
+
+    #[test]
+    fn written_history_keeps_exact_bounds_oldest_first() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE written (capture_id INTEGER PRIMARY KEY, writer TEXT, model TEXT, based_on_run TEXT,
+                written_at_utc INTEGER, received_utc INTEGER, summary TEXT, text TEXT, notes TEXT);
+             CREATE TABLE written_calls (capture_id INTEGER, n INTEGER, variable TEXT, start_utc INTEGER,
+                end_utc INTEGER, point REAL, low REAL, high REAL, unit TEXT);
+             INSERT INTO written VALUES (1, 'fathom', NULL, '1', 0, 200, '', '', NULL);
+             INSERT INTO written VALUES (2, 'fathom', NULL, '1', 0, 100, '', '', NULL);
+             INSERT INTO written_calls VALUES (1, 0, 'rain', 10, 20, 2.8, 1.8, 3.8, 'in');
+             INSERT INTO written_calls VALUES (2, 0, 'rain', 10, 20, 2.7, 1.8, 3.8, 'in');
+             INSERT INTO written_calls VALUES (2, 1, 'rain', 10, 21, 9.9, NULL, NULL, 'in');
+             INSERT INTO written_calls VALUES (2, 2, 'gust_max', 10, 20, 40.0, NULL, NULL, 'mph');",
+        )
+        .unwrap();
+        let h = written_history_in(&c, "rain", 10, 20).unwrap();
+        let got: Vec<(i64, Option<f64>)> = h.iter().map(|p| (p.received_utc, p.point)).collect();
+        assert_eq!(got, vec![(100, Some(2.7)), (200, Some(2.8))]);
     }
 
     #[test]

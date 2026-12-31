@@ -583,6 +583,8 @@ function Sources({ page, ix, today, ours, wettest }: {
         </div>
       </div>
 
+      <TrendCard ix={ix} today={today} />
+
       {wettest.length > 0 && (
         <div className="fc-panel">
           <h3>In context: the wettest days in 17 years on the hill</h3>
@@ -608,6 +610,239 @@ function Sources({ page, ix, today, ours, wettest }: {
         </div>
       )}
     </>
+  );
+}
+
+// ---------------------------------------------------------------- how the forecast changed
+
+interface TrendPoint { received_utc: number; value: number; unit: string; hours_covered: number; hours_full: number }
+interface WrittenPoint { writer: string; received_utc: number; point: number | null; low: number | null; high: number | null; unit: string }
+type TrendStat = "rain" | "gust_max";
+interface Series { model: string; label: string; color: string; pts: { t: number; v: number; whole: boolean; covered: number; full: number }[] }
+
+/** Width of an element, followed as it changes, so the chart draws at true pixel size (text never scales). */
+function useWidth(): [(el: HTMLDivElement | null) => void, number] {
+  const [w, setW] = useState(0);
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.floor(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, w];
+}
+
+/** Median of a list (empty gives null). */
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b), n = s.length;
+  return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+};
+
+/** "Nice" axis ticks from 0 to at least `max`. */
+function niceTicks(max: number): number[] {
+  const raw = max / 4, mag = 10 ** Math.floor(Math.log10(raw || 1));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
+  const out: number[] = [];
+  for (let v = 0; v <= max + step * 0.001; v += step) out.push(+v.toFixed(6));
+  if (out[out.length - 1] < max) out.push(+(out[out.length - 1] + step).toFixed(6));
+  return out;
+}
+
+/**
+ * How each source's forecast for one day has moved, capture by capture. A capture whose
+ * run ended before the day did is a hollow dot, never joined to the line (Meridian 2076):
+ * it is a forecast of part of the day, not a lower forecast. My written calls are orange.
+ */
+function TrendCard({ ix, today }: { ix: Index; today: string }) {
+  const days = Array.from({ length: 5 }, (_, n) => addDays(today, n));
+  const wettest = days.map((d) => ({ d, s: spread(ix, "day", d, "rain") })).filter((x) => x.s).sort((a, b) => b.s!.mid - a.s!.mid)[0]?.d;
+  const [picked, setPicked] = useState<string | null>(null);
+  const target = picked && days.includes(picked) ? picked : wettest ?? addDays(today, 1);
+  const [stat, setStat] = useState<TrendStat>("rain");
+  const [series, setSeries] = useState<Series[] | null>(null);
+  const [calls, setCalls] = useState<WrittenPoint[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [hoverT, setHoverT] = useState<number | null>(null);
+  const [ref, width] = useWidth();
+
+  useEffect(() => {
+    let live = true;
+    setSeries(null); setErr(null); setHoverT(null);
+    const [a, b] = dayWindow(target);
+    const disp = (v: number, u: string) => (stat === "rain" ? toIn(v, u) : toKnots(v, u));
+    Promise.all([
+      Promise.all(SOURCES.map((s) =>
+        invoke<TrendPoint[]>("forecast_trend", { model: s.model, targetDate: target, statistic: stat, cut: "day" })
+          .then((pts): Series => ({ ...s, pts: pts.map((p) => ({ t: p.received_utc, v: disp(p.value, p.unit), whole: p.hours_covered >= p.hours_full, covered: p.hours_covered, full: p.hours_full })) })))),
+      invoke<WrittenPoint[]>("forecast_written_history", { variable: stat, startUtc: a, endUtc: b }),
+    ])
+      .then(([ss, ws]) => { if (live) { setSeries(ss.filter((s) => s.pts.length)); setCalls(ws.filter((w) => w.writer === "fathom" && w.point != null)); } })
+      .catch((e) => { if (live) { setSeries([]); setErr(String(e)); } });
+    return () => { live = false; };
+  }, [target, stat]);
+
+  const unit = stat === "rain" ? "in" : WIND_UNIT;
+  const fmt = (v: number | null | undefined) => (v == null ? "—" : stat === "rain" ? in2(v) : f0(v));
+  const callV = (w: WrittenPoint, v: number | null) => (v == null ? null : callIn({ unit: w.unit } as Call, v));
+
+  // ---- geometry
+  const H = 310, L = 44, R = 128, T = 24, B = 30;
+  const all = series ?? [];
+  const times = [...new Set(all.flatMap((s) => s.pts.map((p) => p.t)).concat(calls.map((c) => c.received_utc)))].sort((a, b) => a - b);
+  const t0 = times[0] ?? 0, t1 = times[times.length - 1] ?? 1;
+  const vmax = Math.max(stat === "rain" ? 0.5 : 20, ...all.flatMap((s) => s.pts.map((p) => p.v)), ...calls.map((c) => callV(c, c.high ?? c.point) ?? 0));
+  const ticks = niceTicks(vmax * 1.05);
+  const ymax = ticks[ticks.length - 1];
+  const W = Math.max(width, 480);
+  const x = (t: number) => L + (t1 > t0 ? (t - t0) / (t1 - t0) : 0.5) * (W - L - R);
+  const y = (v: number) => T + (1 - v / ymax) * (H - T - B);
+
+  // ---- the middle of the sources at a time: each source's newest whole value within 6 h
+  const valueAt = (s: Series, t: number) => {
+    let best: Series["pts"][number] | undefined;
+    for (const p of s.pts) { if (p.t <= t && p.t > t - 6 * 3600) best = p; }
+    return best;
+  };
+  const wholeAt = (t: number) => all.filter((s) => valueAt(s, t)?.whole);
+  const midAt = (t: number) => median(wholeAt(t).map((s) => valueAt(s, t)!.v));
+  const callAt = (t: number) => [...calls].reverse().find((c) => c.received_utc <= t);
+
+  // ---- day ticks at local midnight
+  const dayTicks: number[] = [];
+  if (times.length) {
+    const d = new Date(t0 * 1000); d.setHours(24, 0, 0, 0);
+    for (let t = d.getTime() / 1000; t <= t1; ) { dayTicks.push(t); const n = new Date(t * 1000); n.setDate(n.getDate() + 1); t = n.getTime() / 1000; }
+  }
+  const tickEvery = Math.max(1, Math.ceil(dayTicks.length / Math.max(1, Math.floor((W - L - R) / 70))));
+
+  // ---- end labels, pushed apart so none overlap
+  const ends = all.map((s) => { const last = [...s.pts].reverse().find((p) => p.whole); return last ? { key: s.model, label: s.label, color: s.color, v: last.v, y: y(last.v) } : null; })
+    .filter((e): e is NonNullable<typeof e> => !!e);
+  const lastCall = calls[calls.length - 1];
+  if (lastCall) ends.push({ key: "ours", label: "Ours", color: OURS, v: callV(lastCall, lastCall.point)!, y: y(callV(lastCall, lastCall.point)!) });
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 13);
+  const over = ends.length ? ends[ends.length - 1].y - (H - B) : 0;
+  if (over > 0) for (const e of ends) e.y -= over;
+
+  // ---- summary sentence
+  const firstT = times.find((t) => midAt(t) != null);
+  const first = firstT != null ? midAt(firstT) : null;
+  const firstBy = firstT != null ? wholeAt(firstT) : [];
+  const nowMid = times.length ? midAt(t1) : null;
+  const nowN = times.length ? wholeAt(t1).length : 0;
+
+  // ---- hover
+  const onMove = (e: React.MouseEvent<SVGRectElement>) => {
+    if (!times.length) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const t = t0 + ((e.clientX - r.left) / r.width) * (t1 - t0);
+    let best = times[0];
+    for (const tt of times) if (Math.abs(tt - t) < Math.abs(best - t)) best = tt;
+    setHoverT(best);
+  };
+  const hx = hoverT != null ? x(hoverT) : 0;
+
+  return (
+    <div className="fc-panel fc-trend">
+      <div className="fc-trend-head">
+        <h3>How the forecast for {dayName(target, today)} has changed</h3>
+        <div className="fc-seg" role="group" aria-label="Day">
+          {days.map((d) => <button key={d} className={d === target ? "on" : ""} onClick={() => setPicked(d)}>{d === today ? "Today" : `${dateOf(d).toLocaleDateString([], { weekday: "short" })} ${dateOf(d).getDate()}`}</button>)}
+        </div>
+        <div className="fc-seg" role="group" aria-label="Quantity">
+          <button className={stat === "rain" ? "on" : ""} onClick={() => setStat("rain")}>Rain</button>
+          <button className={stat === "gust_max" ? "on" : ""} onClick={() => setStat("gust_max")}>Peak gust</button>
+        </div>
+      </div>
+      {series && firstT != null && first != null && nowMid != null && (
+        <div className="fc-trend-say">
+          First whole-day forecast, {fmtStamp(firstT)}: <b>{fmt(first)} {unit}</b>
+          {firstBy.length === 1 ? ` (${firstBy[0].label} alone)` : ` (middle of ${firstBy.length})`}.
+          Now: <b>{fmt(nowMid)} {unit}</b>{nowN === 1 ? "" : `, the middle of ${nowN}`}
+          {lastCall && <> · my latest call <b style={{ color: OURS }}>{fmt(callV(lastCall, lastCall.point))} {unit}</b> ({fmt(callV(lastCall, lastCall.low))}–{fmt(callV(lastCall, lastCall.high))})</>}.
+        </div>
+      )}
+      <div ref={ref} className="fc-trend-plot">
+        {err && <div className="fc-note">Could not read the trend: {err}</div>}
+        {!series && !err && <div className="fc-note">Reading every capture…</div>}
+        {series && !series.length && !err && <div className="fc-note">No source has forecast this day yet.</div>}
+        {series && series.length > 0 && width > 0 && (
+          <svg width={W} height={H} role="img" aria-label={`Forecast ${stat === "rain" ? "rain" : "peak gust"} for ${target}, by capture time`}>
+            {ticks.map((v) => (
+              <g key={v}>
+                <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" />
+                <text x={L - 6} y={y(v) + 4} textAnchor="end" className="ax">{stat === "rain" ? v.toFixed(v < 1 && ymax <= 2 ? 2 : 1).replace(/\.?0+$/, "") || "0" : v}</text>
+              </g>
+            ))}
+            <text x={L - 6} y={T - 12} textAnchor="end" className="ax">{unit}</text>
+            {dayTicks.map((t, i) => (
+              <g key={t}>
+                <line x1={x(t)} x2={x(t)} y1={T} y2={H - B} className="grid v" />
+                {i % tickEvery === 0 && <text x={x(t) + 3} y={H - B + 16} className="ax">{new Date(t * 1000).toLocaleDateString([], { month: "short", day: "numeric" })}</text>}
+              </g>
+            ))}
+            <line x1={L} x2={W - R} y1={H - B} y2={H - B} className="base" />
+            {all.map((s) => {
+              // join only consecutive whole captures
+              const segs: string[] = [];
+              let cur: string[] = [];
+              for (const p of s.pts) {
+                if (p.whole) cur.push(`${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`);
+                else if (cur.length) { segs.push(cur.join(" ")); cur = []; }
+              }
+              if (cur.length) segs.push(cur.join(" "));
+              return (
+                <g key={s.model}>
+                  {segs.map((pts, i) => pts.includes(" ")
+                    ? <polyline key={i} points={pts} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" />
+                    : <circle key={i} cx={+pts.split(",")[0]} cy={+pts.split(",")[1]} r={2.5} fill={s.color} />)}
+                  {s.pts.filter((p) => !p.whole).map((p) => <circle key={p.t} cx={x(p.t)} cy={y(p.v)} r={3} fill="none" stroke={s.color} strokeWidth={1.2} opacity={0.75} />)}
+                </g>
+              );
+            })}
+            {calls.map((c, i) => {
+              const cx = x(c.received_utc), v = callV(c, c.point)!, lo = callV(c, c.low), hi = callV(c, c.high);
+              const nx = i + 1 < calls.length ? x(calls[i + 1].received_utc) : x(t1);
+              return (
+                <g key={c.received_utc}>
+                  <line x1={cx} x2={nx} y1={y(v)} y2={y(v)} stroke={OURS} strokeWidth={1.5} strokeDasharray="4 3" />
+                  {lo != null && hi != null && <line x1={cx} x2={cx} y1={y(lo)} y2={y(hi)} stroke={OURS} strokeWidth={1.5} />}
+                  <path d={`M${cx},${y(v) - 6} l6,6 l-6,6 l-6,-6 z`} fill={OURS} stroke="#1e1e1e" strokeWidth={2} />
+                </g>
+              );
+            })}
+            {ends.map((e) => (
+              <g key={e.key}>
+                <circle cx={W - R + 10} cy={e.y} r={4} fill={e.color} />
+                <text x={W - R + 18} y={e.y + 4} className="lab">{e.label} <tspan className="num">{fmt(e.v)}</tspan></text>
+              </g>
+            ))}
+            {hoverT != null && <line x1={hx} x2={hx} y1={T} y2={H - B} className="cross" />}
+            <rect x={L} y={T} width={Math.max(0, W - L - R)} height={H - T - B} fill="transparent"
+              onMouseMove={onMove} onMouseLeave={() => setHoverT(null)} />
+          </svg>
+        )}
+        {hoverT != null && series && (
+          <div className="fc-tip" style={{ left: Math.min(hx + 12, W - 250), top: 8 }}>
+            <div className="tt">Forecasts received {fmtStamp(hoverT)}</div>
+            {all.map((s) => { const p = valueAt(s, hoverT); return p ? (
+              <div key={s.model} className="tr"><i className="sw" style={{ background: s.color }} />{s.label}
+                <span>{fmt(p.v)} {unit}{p.whole ? "" : ` · ${Math.round(p.covered)} of ${p.full} h`}</span></div>) : null; })}
+            {(() => { const c = callAt(hoverT); return c ? (
+              <div className="tr"><i className="sw" style={{ background: OURS }} />Ours<span>{fmt(callV(c, c.point))} {unit} ({fmt(callV(c, c.low))}–{fmt(callV(c, c.high))})</span></div>) : null; })()}
+            {midAt(hoverT) != null && <div className="tr mid">Middle<span>{fmt(midAt(hoverT))} {unit}</span></div>}
+          </div>
+        )}
+      </div>
+      <div className="fc-note">
+        Each line is one source's forecast for {dayName(target, today) === "Today" ? "today" : dayName(target, today)} (midnight to midnight), as it stood at each hourly capture.
+        Hollow dots are captures whose run ended before the day did; they forecast part of the day, so they are never joined to the line or counted in the middle.
+        Orange diamonds are my written calls, with their ranges. {stat === "gust_max" && "Gusts are the models' open-coast values, in knots; our anemometer has read lower."}
+      </div>
+    </div>
   );
 }
 

@@ -46,6 +46,24 @@ def main():
     for w in written:
         w["calls"] = rows(v, """select variable, start_utc, end_utc, point, low, high, unit from written_calls
                                 where capture_id = ? order by n""", (w.pop("capture_id"),))
+    # trends for the next five days, keyed as the harness asks for them
+    from datetime import date, timedelta
+    today = date.today()
+    trends, history = {}, {}
+    models = [r[0] for r in v.execute("select distinct model from aggregates")]
+    for n in range(5):
+        d = (today + timedelta(days=n)).isoformat()
+        for stat in ("rain", "gust_max"):
+            for m in models:
+                trends[f"{m}|{d}|{stat}|day"] = [
+                    {"received_utc": r[0], "value": r[1], "unit": r[2], "hours_covered": r[3], "hours_full": r[4]}
+                    for r in parse.trend(v, m, d, stat, "day")]
+        a0, b0 = parse.day_window(today + timedelta(days=n))
+        for var in ("rain", "gust_max"):
+            history[f"{var}|{a0}|{b0}"] = rows(v, """select w.writer, w.received_utc, c.point, c.low, c.high, c.unit
+                from written_calls c join written w on w.capture_id = c.capture_id
+                where c.variable = ? and c.start_utc = ? and c.end_utc = ? order by w.received_utc, w.capture_id""",
+                (var, a0, b0))
     a = sqlite3.connect(collect.sqlite_uri(ROOT / "data" / "soledadwx.db", "ro"), uri=True)
     wettest = rows(a, """select r.qc_max as value, r.day_local as day from daily_rollups r join metrics m on m.id = r.metric_id
                          where m.name = 'dailyrainin' and r.qc_max is not null and r.day_local < date('now','localtime') order by r.qc_max desc, r.day_local limit 8""")
@@ -53,7 +71,8 @@ def main():
     OUT.write_text(json.dumps({"forecast_page": {"run_id": run, "received_utc": received, "newest_run_id": newest,
                                                   "aggregates": aggs, "periods": periods, "alerts": alerts,
                                                   "written": written},
-                               "wettest_days": wettest}), encoding="utf-8")
+                               "wettest_days": wettest, "forecast_trend": trends,
+                               "forecast_written_history": history}), encoding="utf-8")
     print(f"run {run}: {len(aggs)} aggregates, {len(periods)} periods, {len(written)} written -> {OUT}")
 
 

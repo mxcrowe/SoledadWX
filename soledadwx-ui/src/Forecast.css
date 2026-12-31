@@ -108,3 +108,29 @@ table.fc-heat tr.ours td { outline: 1.5px solid #ff8c1a; outline-offset: -1.5px;
   margin: -0.2rem 0 0.8rem; }
 .fc-hazard-title { color: #ff6a5c; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.02em; }
 .fc-hazard ul { margin: 0.25rem 0 0; padding-left: 1.2rem; font-size: 0.92rem; line-height: 1.5; color: #f0dcd8; }
+
+/* how the forecast changed */
+.fc-trend { margin: 0.9rem 0; }
+.fc-trend-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin-bottom: 0.3rem; }
+.fc-trend-head h3 { margin: 0; flex: 1 1 auto; }
+.fc-seg { display: inline-flex; border: 1px solid rgba(160,160,160,0.3); border-radius: 7px; overflow: hidden; }
+.fc-seg button { background: transparent; color: #c8c8c8; border: 0; padding: 0.22rem 0.65rem; font: inherit; font-size: 0.8rem; cursor: pointer; }
+.fc-seg button + button { border-left: 1px solid rgba(160,160,160,0.3); }
+.fc-seg button.on { background: rgba(51,140,237,0.25); color: #f4f2ec; }
+.fc-trend-say { font-size: 0.9rem; color: #d6d4ce; margin: 0.2rem 0 0.4rem; }
+.fc-trend-plot { position: relative; min-height: 120px; }
+.fc-trend-plot svg { display: block; }
+.fc-trend-plot .grid { stroke: rgba(200,200,200,0.10); }
+.fc-trend-plot .grid.v { stroke: rgba(200,200,200,0.06); }
+.fc-trend-plot .base { stroke: rgba(200,200,200,0.4); }
+.fc-trend-plot .ax { fill: #9c9c9c; font-size: 11px; }
+.fc-trend-plot .lab { fill: #d6d4ce; font-size: 12px; }
+.fc-trend-plot .lab .num { fill: #f4f2ec; font-weight: 600; }
+.fc-trend-plot .cross { stroke: rgba(240,240,240,0.5); stroke-width: 1; }
+.fc-tip { position: absolute; pointer-events: none; background: #262626; border: 1px solid rgba(160,160,160,0.35); border-radius: 8px;
+  padding: 0.4rem 0.6rem; font-size: 0.78rem; min-width: 230px; box-shadow: 0 4px 14px rgba(0,0,0,0.4); }
+.fc-tip .tt { color: #9c9c9c; margin-bottom: 0.2rem; }
+.fc-tip .tr { display: flex; align-items: center; gap: 0.35rem; color: #d6d4ce; line-height: 1.45; }
+.fc-tip .tr span { margin-left: auto; color: #f4f2ec; font-variant-numeric: tabular-nums; padding-left: 0.8rem; }
+.fc-tip .tr.mid { border-top: 1px solid rgba(160,160,160,0.25); margin-top: 0.2rem; padding-top: 0.15rem; }
+.fc-tip .sw { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }

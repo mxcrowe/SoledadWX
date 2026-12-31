@@ -243,3 +243,13 @@
   - **Michael:** redrew the banner as a four-line headline.
   - **Kestrel (2087):** bold lead-ins, the agreement panel moved to the right column, a scale on the ten-day strip, and orange kept for "ours". The palette validator also caught the two ECMWF blues.
 - **My forecast was revised three times on its first afternoon,** each revision correcting the one before: 2.7 in ranks fifth, not sixth; 2.8 ties for third; the inflated 46 kt record; gusts converted twice. All four versions are in the record. Lesson: check every rank and unit against the Archive before writing, and give each file a name with seconds in it.
+
+## 31 Dec (late afternoon): the forecast-trend card
+
+- **The card:** on the Sources and context tab, a chart of how each source's whole-day forecast changed, capture by capture. It covers any of the next five days, for rain or peak gust.
+  - **Partial captures** are hollow dots, never joined to a line or counted in the middle (Meridian 2076).
+  - **My written calls** are orange diamonds with their ranges.
+  - **The opening day** is the wettest upcoming one.
+- **New read:** `forecast_written_history`, which returns only calls with exact bounds, oldest first. It has its own test.
+- **What it showed:** NWS's grid alone forecast 1.37 in for New Year's Day on 26 Dec. The middle of seven is 2.76 in now.
+- **Slip:** `cargo fmt` reformatted the whole crate. That churn was undone, and from now on only the file I'm changing gets formatted (`rustfmt --edition 2021 <file>`).
