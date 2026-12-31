@@ -134,3 +134,14 @@ table.fc-heat tr.ours td { outline: 1.5px solid #ff8c1a; outline-offset: -1.5px;
 .fc-tip .tr span { margin-left: auto; color: #f4f2ec; font-variant-numeric: tabular-nums; padding-left: 0.8rem; }
 .fc-tip .tr.mid { border-top: 1px solid rgba(160,160,160,0.25); margin-top: 0.2rem; padding-top: 0.15rem; }
 .fc-tip .sw { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+/* the timeline */
+.fc-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.8rem; color: #d6d4ce; margin: 0.2rem 0 0.3rem; }
+.fc-legend .sw { display: inline-block; vertical-align: middle; margin-right: 0.35rem; }
+.fc-legend .sw.line { width: 14px; height: 3px; border-radius: 2px; }
+.fc-legend .sw.band { width: 14px; height: 10px; border-radius: 2px; background: rgba(140,160,220,0.22); }
+.fc-lane { position: relative; margin-top: 0.3rem; }
+.fc-lane-h { margin: 0.2rem 0 0; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.07em; color: #9c9c9c; font-weight: 600; }
+.fc-lane svg { display: block; }
+.fc-lane .band { fill: rgba(140,160,220,0.16); }
+.fc-lane .now { stroke: rgba(240,240,240,0.45); stroke-dasharray: 3 3; }

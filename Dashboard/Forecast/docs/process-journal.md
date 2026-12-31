@@ -253,3 +253,15 @@
 - **New read:** `forecast_written_history`, which returns only calls with exact bounds, oldest first. It has its own test.
 - **What it showed:** NWS's grid alone forecast 1.37 in for New Year's Day on 26 Dec. The middle of seven is 2.76 in now.
 - **Slip:** `cargo fmt` reformatted the whole crate. That churn was undone, and from now on only the file I'm changing gets formatted (`rustfmt --edition 2021 <file>`).
+
+## 31 Dec (evening): the timeline tab
+
+- **What it shows:** three charts on one time axis, temperature, rain adding up from now, and gusts. Each starts with the station's last 36 hours, then every source's hourly forecast for 2, 3, 5 or 10 days.
+  - **Spread:** temperature and gusts shade the spread where at least three sources have a value.
+  - **Run ends:** a source's line stops where its run ends, and its label says when.
+  - **NWS rain:** its 6-hour totals are spread evenly across each block, and the page says so.
+- **One run:** `forecast_hourly(run_id)` takes the page's own run, so the tabs never mix runs (Meridian 2076). It has a test.
+- **Two departures from sketch B:**
+  - No hourly "ours" line, because my calls are daily.
+  - No right-hand column, because it repeated the briefing (Michael: no duplication across tabs).
+- **Trap found:** the Bash profile's fnm use-on-cd hook makes `cd` into soledadwx-ui fail. That silently skipped one chained edit this afternoon.

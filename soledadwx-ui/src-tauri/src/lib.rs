@@ -269,6 +269,11 @@ async fn forecast_trend(
 }
 
 #[tauri::command]
+async fn forecast_hourly(run_id: i64) -> Result<forecast::Hourly, String> {
+    off_main(move || forecast::hourly(run_id)).await
+}
+
+#[tauri::command]
 async fn forecast_written_history(
     variable: String,
     start_utc: i64,
@@ -584,7 +589,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet, db_status, query_series, series_window, range_stats, console_stats, wind_rose, series_hours,
             records, day_compare, synopsis, extremes, forecast_page, forecast_trend,
-            forecast_written_history, wettest_days
+            forecast_written_history, forecast_hourly, wettest_days
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

@@ -12,6 +12,7 @@ fetch("/dev/forecast-snapshot.json").then((r) => r.json()).then((snap: Record<st
       if (!(cmd in snap)) throw new Error(`no snapshot for ${cmd}`);
       const keyed = snap[cmd] as Record<string, unknown>;
       if (cmd === "forecast_trend") return keyed[`${args.model}|${args.targetDate}|${args.statistic}|${args.cut}`] ?? [];
+      if (cmd === "series_window") return keyed[String(args.metric)] ?? [];
       if (cmd === "forecast_written_history") return keyed[`${args.variable}|${args.startUtc}|${args.endUtc}`] ?? [];
       return snap[cmd];
     },

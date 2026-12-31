@@ -190,9 +190,7 @@ export default function Forecast({ reading }: { reading: WeatherReading | null }
         <Briefing page={page} ix={ix} today={today} ours={ours} reading={reading} />
       )}
       {page && page.run_id != null && tab === "timeline" && (
-        <div className="fc-panel fc-empty">
-          The timeline (hour by hour: temperature, rain, wind and chance, every source) is next, on the hourly values.
-        </div>
+        <Timeline page={page} />
       )}
       {page && page.run_id != null && tab === "sources" && (
         <Sources page={page} ix={ix} today={today} ours={ours} wettest={wettest} />
@@ -841,6 +839,294 @@ function TrendCard({ ix, today }: { ix: Index; today: string }) {
         Each line is one source's forecast for {dayName(target, today) === "Today" ? "today" : dayName(target, today)} (midnight to midnight), as it stood at each hourly capture.
         Hollow dots are captures whose run ended before the day did; they forecast part of the day, so they are never joined to the line or counted in the middle.
         Orange diamonds are my written calls, with their ranges. {stat === "gust_max" && "Gusts are the models' open-coast values, in knots; our anemometer has read lower."}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the timeline
+
+interface HourlyValue { model: string; variable: string; kind: string; start_utc: number; end_utc: number; value: number; unit: string }
+interface Hourly { run_id: number; values: HourlyValue[] }
+type Qty = "temp" | "rain" | "gust";
+const QTY_VARS: Record<Qty, string[]> = {
+  temp: ["temperature", "temperature_2m"],
+  rain: ["quantitativePrecipitation", "precipitation"],
+  gust: ["windGust", "wind_gusts_10m"],
+};
+const HOUR = 3600;
+type Grid = Map<number, number>;   // hour start (UTC s) -> value in display units
+
+/**
+ * Every source's values on one hourly grid, in display units. A point is its hour; a step
+ * holds its value over every hour it spans; a total (NWS rain comes in 6-hour blocks) is
+ * spread evenly over its hours, which the page says.
+ */
+function toGrids(values: HourlyValue[]): Record<Qty, Map<string, Grid>> {
+  const out: Record<Qty, Map<string, Grid>> = { temp: new Map(), rain: new Map(), gust: new Map() };
+  for (const v of values) {
+    const q = (Object.keys(QTY_VARS) as Qty[]).find((k) => QTY_VARS[k].includes(v.variable));
+    if (!q) continue;
+    const g = out[q].get(v.model) ?? new Map<number, number>();
+    out[q].set(v.model, g);
+    const disp = q === "temp" ? toF(v.value, v.unit) : q === "gust" ? toKnots(v.value, v.unit) : toIn(v.value, v.unit);
+    if (v.kind === "point" || v.end_utc <= v.start_utc) { g.set(v.start_utc, disp); continue; }
+    const hours = Math.max(1, Math.round((v.end_utc - v.start_utc) / HOUR));
+    for (let h = 0; h < hours; h++) g.set(v.start_utc + h * HOUR, q === "rain" ? disp / hours : disp);
+  }
+  return out;
+}
+
+/** Ticks covering lo..hi at a round step. */
+function ticksBetween(lo: number, hi: number, n = 5): number[] {
+  const raw = (hi - lo) / n || 1, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
+  const out: number[] = [];
+  for (let v = Math.floor(lo / step) * step; v <= hi + step * 1e-6; v += step) out.push(+v.toFixed(6));
+  if (out[out.length - 1] < hi) out.push(+(out[out.length - 1] + step).toFixed(6));
+  return out;
+}
+
+/** End labels pushed apart so none overlap, kept inside [top, bottom]. */
+function placeLabels<T extends { y: number }>(ends: T[], top: number, bottom: number, gap = 13): T[] {
+  const s = [...ends].sort((a, b) => a.y - b.y);
+  for (let i = 1; i < s.length; i++) s[i].y = Math.max(s[i].y, s[i - 1].y + gap);
+  const over = s.length ? s[s.length - 1].y - bottom : 0;
+  if (over > 0) for (const e of s) e.y -= over;
+  if (s.length && s[0].y < top) { const d = top - s[0].y; for (const e of s) e.y += d; }
+  return s;
+}
+
+interface LaneLine { key: string; label: string; color: string; pts: [number, number][]; observed?: boolean }
+interface LaneProps {
+  title: string; unit: string; height: number; W: number; L: number; R: number;
+  x: (t: number) => number; tStart: number; tNow: number; tEnd: number;
+  lines: LaneLine[]; band?: [number, number, number][]; floorZero?: boolean;
+  fmt: (v: number) => string; axisFmt?: (v: number) => string; hoverT: number | null; setHover: (t: number | null) => void;
+  tipRows: (t: number) => { color?: string; label: string; value: string }[];
+}
+
+function Lane({ title, unit, height: H, W, L, R, x, tStart, tNow, tEnd, lines, band, floorZero, fmt, axisFmt, hoverT, setHover, tipRows }: LaneProps) {
+  const T = 22, B = 24;
+  const [mine, setMine] = useState(false);
+  const vals = lines.flatMap((l) => l.pts.map((p) => p[1])).concat((band ?? []).flatMap((b) => [b[1], b[2]]));
+  const lo0 = floorZero ? 0 : Math.min(...vals), hi0 = Math.max(...vals, floorZero ? 0.1 : -Infinity);
+  const pad = floorZero ? 0 : Math.max(1, (hi0 - lo0) * 0.06);
+  const ticks = vals.length ? ticksBetween(lo0 - pad, hi0 + pad) : [0, 1];
+  const ylo = ticks[0], yhi = ticks[ticks.length - 1];
+  const y = (v: number) => T + (1 - (v - ylo) / (yhi - ylo || 1)) * (H - T - B);
+
+  const midnights: number[] = [];
+  { const d = new Date(tStart * 1000); d.setHours(24, 0, 0, 0);
+    for (let t = d.getTime() / 1000; t < tEnd; ) { midnights.push(t); const n = new Date(t * 1000); n.setDate(n.getDate() + 1); t = n.getTime() / 1000; } }
+  const labelEvery = Math.max(1, Math.ceil(midnights.length / Math.max(1, Math.floor((W - L - R) / 64))));
+
+  const path = (pts: [number, number][]) => pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+  const bandPaths: string[] = [];
+  if (band?.length) {
+    let run: [number, number, number][] = [];
+    const flush = () => {
+      if (run.length > 1) bandPaths.push(`M${run.map((b) => `${x(b[0]).toFixed(1)},${y(b[2]).toFixed(1)}`).join("L")}L${[...run].reverse().map((b) => `${x(b[0]).toFixed(1)},${y(b[1]).toFixed(1)}`).join("L")}Z`);
+      run = [];
+    };
+    for (const b of band) { if (run.length && b[0] - run[run.length - 1][0] > HOUR) flush(); run.push(b); }
+    flush();
+  }
+  const ends = placeLabels(lines.filter((l) => !l.observed && l.pts.length).map((l) => {
+    const p = l.pts[l.pts.length - 1];
+    return { key: l.key, label: l.label, color: l.color, v: p[1], y: y(p[1]), atEnd: p[0] >= tEnd - 2 * HOUR, x: x(p[0]) };
+  }), T, H - B);
+
+  const onMove = (e: React.MouseEvent<SVGRectElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const t = tStart + ((e.clientX - r.left) / r.width) * (tEnd - tStart);
+    setHover(Math.round(t / HOUR) * HOUR);
+    setMine(true);
+  };
+  const hx = hoverT != null ? x(hoverT) : 0;
+  const rows = mine && hoverT != null ? tipRows(hoverT) : [];
+
+  return (
+    <div className="fc-lane">
+      <h4 className="fc-lane-h">{title}</h4>
+      <svg width={W} height={H} role="img" aria-label={title}>
+        {ticks.map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" />
+            <text x={L - 6} y={y(v) + 4} textAnchor="end" className="ax">{(axisFmt ?? fmt)(v)}</text>
+          </g>
+        ))}
+        <text x={L - 6} y={T - 10} textAnchor="end" className="ax">{unit}</text>
+        {midnights.map((t, i) => (
+          <g key={t}>
+            <line x1={x(t)} x2={x(t)} y1={T} y2={H - B} className="grid v" />
+            {i % labelEvery === 0 && <text x={x(t) + 3} y={H - B + 15} className="ax">{new Date(t * 1000).toLocaleDateString([], { weekday: "short" })} {new Date(t * 1000).getDate()}</text>}
+          </g>
+        ))}
+        {bandPaths.map((d, i) => <path key={i} d={d} className="band" />)}
+        <line x1={x(tNow)} x2={x(tNow)} y1={T - 6} y2={H - B} className="now" />
+        <text x={x(tNow) + 4} y={T - 8} className="ax">now</text>
+        {lines.map((l) => l.pts.length > 1 && (
+          <path key={l.key} d={path(l.pts)} fill="none" stroke={l.color} strokeWidth={l.observed ? 2.2 : 1.6} strokeLinejoin="round" opacity={l.observed ? 1 : 0.9} />
+        ))}
+        <line x1={L} x2={W - R} y1={H - B} y2={H - B} className="base" />
+        {ends.map((e) => (
+          <g key={e.key}>
+            {!e.atEnd && <circle cx={e.x} cy={y(e.v)} r={2.5} fill={e.color} />}
+            <circle cx={W - R + 10} cy={e.y} r={4} fill={e.color} />
+            <text x={W - R + 18} y={e.y + 4} className="lab">{e.label} <tspan className="num">{fmt(e.v)}</tspan>{!e.atEnd ? <tspan className="ax"> · ends {new Date((tStart + (e.x - L) / (W - L - R) * (tEnd - tStart)) * 1000).toLocaleTimeString([], { weekday: "short", hour: "numeric" })}</tspan> : null}</text>
+          </g>
+        ))}
+        {hoverT != null && <line x1={hx} x2={hx} y1={T} y2={H - B} className="cross" />}
+        <rect x={L} y={T} width={Math.max(0, W - L - R)} height={H - T - B} fill="transparent"
+          onMouseMove={onMove} onMouseLeave={() => { setHover(null); setMine(false); }} />
+      </svg>
+      {rows.length > 0 && hoverT != null && (
+        <div className="fc-tip" style={{ left: Math.min(hx + 12, W - 250), top: 26 }}>
+          <div className="tt">{fmtStamp(hoverT)}{hoverT < tNow ? " · measured" : floorZero && !band ? " · total since now" : ""}</div>
+          {rows.map((r) => (
+            <div key={r.label} className={`tr${r.color ? "" : " mid"}`}>{r.color && <i className="sw" style={{ background: r.color }} />}{r.label}<span>{r.value}</span></div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const OBSERVED = "#f4f2ec";
+
+/**
+ * The timeline: the hill's last day and a half, measured, then each source's hour-by-hour
+ * forecast from the page's own run. Temperature and gusts carry the spread of the models;
+ * rain adds up from now. No hourly line of mine: my calls are daily, and on the other tabs.
+ */
+function Timeline({ page }: { page: ForecastPage }) {
+  const [days, setDays] = useState(3);
+  const [hourly, setHourly] = useState<Hourly | null>(null);
+  const [obs, setObs] = useState<{ temp: [number, number][]; gust: [number, number][] }>({ temp: [], gust: [] });
+  const [err, setErr] = useState<string | null>(null);
+  const [hoverT, setHoverT] = useState<number | null>(null);
+  const [ref, width] = useWidth();
+  const [tNow] = useState(() => Math.floor(Date.now() / 1000));
+  const tStart = tNow - 36 * HOUR;
+
+  useEffect(() => {
+    let live = true;
+    invoke<Hourly>("forecast_hourly", { runId: page.run_id })
+      .then((h) => { if (live) setHourly(h); })
+      .catch((e) => { if (live) setErr(String(e)); });
+    Promise.all(["tempf", "windgustmph"].map((metric) =>
+      invoke<{ t: number; avg: number; max: number }[]>("series_window", { metric, startTs: tStart, endTs: tNow, maxPoints: 216 })))
+      .then(([t, g]) => {
+        if (!live) return;
+        setObs({
+          temp: t.map((p) => [p.t, p.avg] as [number, number]),
+          gust: g.map((p) => [p.t, toKt(p.max) ?? 0] as [number, number]),
+        });
+      })
+      .catch(() => { /* the forecast still draws without the station */ });
+    return () => { live = false; };
+  }, [page.run_id, tStart, tNow]);
+
+  const grids = useMemo(() => (hourly ? toGrids(hourly.values) : null), [hourly]);
+  if (err) return <div className="fc-panel fc-empty">Could not read the hourly forecasts: {err}</div>;
+  if (!grids) return <div className="fc-panel fc-empty">Reading the hourly forecasts…</div>;
+
+  const lastData = Math.max(...[...grids.temp.values()].flatMap((g) => [...g.keys()]));
+  const tEnd = Math.min(tNow + days * 24 * HOUR, lastData + HOUR);
+  const h0 = Math.floor(tNow / HOUR) * HOUR;
+  const W = Math.max(width, 560), L = 44, R = 196;
+  const x = (t: number) => L + ((t - tStart) / (tEnd - tStart)) * (W - L - R);
+  const present = SOURCES.filter((s) => grids.temp.has(s.model) || grids.rain.has(s.model));
+
+  // temperature and gusts: the hours from now to the end
+  const seriesOf = (q: "temp" | "gust", model: string): [number, number][] => {
+    const g = grids[q].get(model);
+    if (!g) return [];
+    return [...g.entries()].filter(([t]) => t >= h0 && t <= tEnd).sort((a, b) => a[0] - b[0]);
+  };
+  // rain: added up from now; the hour now is in counts only from now on
+  const rainOf = (model: string): [number, number][] => {
+    const g = grids.rain.get(model);
+    if (!g) return [];
+    const hours = [...g.entries()].filter(([t]) => t + HOUR > tNow && t < tEnd).sort((a, b) => a[0] - b[0]);
+    if (!hours.length) return [];
+    let cum = 0;
+    const pts: [number, number][] = [[tNow, 0]];
+    for (const [t, amt] of hours) {
+      cum += amt * (t + HOUR - Math.max(t, tNow)) / HOUR;
+      pts.push([t + HOUR, cum]);
+    }
+    return pts;
+  };
+  // the spread of the sources, hour by hour, where at least three have a value
+  const bandOf = (q: "temp" | "gust"): [number, number, number][] => {
+    const out: [number, number, number][] = [];
+    for (let t = h0; t <= tEnd; t += HOUR) {
+      const vs = present.map((s) => grids[q].get(s.model)?.get(t)).filter((v): v is number => v != null);
+      if (vs.length >= 3) out.push([t, Math.min(...vs), Math.max(...vs)]);
+    }
+    return out;
+  };
+  const tempLines: LaneLine[] = [{ key: "obs", label: "Observed", color: OBSERVED, pts: obs.temp.filter((p) => p[0] <= tNow), observed: true },
+    ...present.map((s) => ({ key: s.model, label: s.label, color: s.color, pts: seriesOf("temp", s.model) }))];
+  const gustLines: LaneLine[] = [{ key: "obs", label: "Observed", color: OBSERVED, pts: obs.gust.filter((p) => p[0] <= tNow), observed: true },
+    ...present.filter((s) => grids.gust.has(s.model)).map((s) => ({ key: s.model, label: s.label, color: s.color, pts: seriesOf("gust", s.model) }))];
+  const rainLines: LaneLine[] = present.filter((s) => grids.rain.has(s.model)).map((s) => ({ key: s.model, label: s.label, color: s.color, pts: rainOf(s.model) }));
+  const tempBand = bandOf("temp"), gustBand = bandOf("gust");
+
+  const nearObs = (pts: [number, number][], t: number) => {
+    let best: [number, number] | undefined;
+    for (const p of pts) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+    return best && Math.abs(best[0] - t) <= HOUR ? best[1] : null;
+  };
+  const tips = (q: Qty, fmt: (v: number) => string, unit: string) => (t: number) => {
+    if (t < tNow) {
+      if (q === "rain") return [];
+      const v = nearObs(q === "temp" ? obs.temp : obs.gust, t);
+      return v == null ? [] : [{ color: OBSERVED, label: "Observed", value: `${fmt(v)} ${unit}` }];
+    }
+    const rows = present.map((s) => {
+      let v: number | undefined;
+      if (q === "rain") {
+        const pts = rainOf(s.model);
+        v = pts.find((p) => p[0] >= t)?.[1];
+      } else v = grids[q].get(s.model)?.get(t);
+      return v == null ? null : { color: s.color, label: s.label, value: `${fmt(v)} ${unit}` };
+    }).filter((r): r is NonNullable<typeof r> => !!r);
+    const b = q !== "rain" ? (q === "temp" ? tempBand : gustBand).find((x) => x[0] === t) : undefined;
+    if (b) rows.push({ color: undefined as unknown as string, label: "Spread", value: `${fmt(b[1])}–${fmt(b[2])} ${unit}` });
+    return rows;
+  };
+  const f1 = (v: number) => v.toFixed(0);
+  const fr = (v: number) => (v < 0.005 ? "0" : v.toFixed(2));
+  const common = { W, L, R, x, tStart, tNow, tEnd, hoverT, setHover: setHoverT };
+  const totals = rainLines.map((l) => l.pts[l.pts.length - 1]?.[1]).filter((v): v is number => v != null);
+
+  return (
+    <div className="fc-panel fc-timeline">
+      <div className="fc-trend-head">
+        <h3>Hour by hour: the last day and a half on the hill, then the next {days} days</h3>
+        <div className="fc-seg" role="group" aria-label="How far ahead">
+          {[2, 3, 5, 10].map((d) => <button key={d} className={d === days ? "on" : ""} onClick={() => setDays(d)}>{d} days</button>)}
+        </div>
+      </div>
+      <div className="fc-legend">
+        <span><i className="sw line" style={{ background: OBSERVED }} />Observed (our station)</span>
+        {present.map((s) => <span key={s.model}><i className="sw line" style={{ background: s.color }} />{s.label}</span>)}
+        <span><i className="sw band" />Spread of the sources</span>
+      </div>
+      <div ref={ref} className="fc-trend-plot">
+        {width > 0 && <>
+          <Lane {...common} title="Temperature" unit="°F" height={250} lines={tempLines} band={tempBand} fmt={f1} tipRows={tips("temp", f1, "°F")} />
+          <Lane {...common} title={`Rain from now on, adding up${totals.length ? ` · ${fr(Math.min(...totals))} to ${fr(Math.max(...totals))} in by the end` : ""}`} unit="in" height={190} lines={rainLines} floorZero fmt={fr} axisFmt={(v) => String(+v.toFixed(2))} tipRows={tips("rain", fr, "in")} />
+          <Lane {...common} title={`Strongest gusts · measured, then forecast`} unit={WIND_UNIT} height={190} lines={gustLines} band={gustBand} floorZero fmt={f1} tipRows={tips("gust", f1, WIND_UNIT)} />
+        </>}
+      </div>
+      <div className="fc-note">
+        All forecasts from run {page.run_id}, the same run as the rest of the page; the station's own readings left of "now".
+        A source's line stops where its run ends (HRRR reaches about two days). NWS gives rain in 6-hour totals, drawn spread
+        evenly across each block. Gusts are the models' open-coast values; our anemometer has read lower in past storms.
       </div>
     </div>
   );

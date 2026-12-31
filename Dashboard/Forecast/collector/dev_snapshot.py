@@ -64,7 +64,19 @@ def main():
                 from written_calls c join written w on w.capture_id = c.capture_id
                 where c.variable = ? and c.start_utc = ? and c.end_utc = ? order by w.received_utc, w.capture_id""",
                 (var, a0, b0))
+    hourly = {"run_id": run, "values": rows(v, """select model, variable, kind, valid_start_utc as start_utc,
+        valid_end_utc as end_utc, value, unit from vals where run_id = ? and variable in
+        ('temperature','temperature_2m','quantitativePrecipitation','precipitation','windGust','wind_gusts_10m')
+        order by model, variable, valid_start_utc""", (run,))}
     a = sqlite3.connect(collect.sqlite_uri(ROOT / "data" / "soledadwx.db", "ro"), uri=True)
+    # the station's last 48 hours in 10-minute buckets (simplified: no source ranking; dev only)
+    import time
+    since = int(time.time()) - 48 * 3600
+    station = {m: rows(a, """select (o.ts_utc / 600) * 600 as t, avg(o.value) as avg, min(o.value) as min,
+                              max(o.value) as max, count(*) as n
+                              from observations o where o.metric_id = (select id from metrics where name = ?)
+                              and o.ts_utc >= ? group by 1 order by 1""", (m, since))
+               for m in ("tempf", "windgustmph")}
     wettest = rows(a, """select r.qc_max as value, r.day_local as day from daily_rollups r join metrics m on m.id = r.metric_id
                          where m.name = 'dailyrainin' and r.qc_max is not null and r.day_local < date('now','localtime') order by r.qc_max desc, r.day_local limit 8""")
     OUT.parent.mkdir(exist_ok=True)
@@ -72,7 +84,8 @@ def main():
                                                   "aggregates": aggs, "periods": periods, "alerts": alerts,
                                                   "written": written},
                                "wettest_days": wettest, "forecast_trend": trends,
-                               "forecast_written_history": history}), encoding="utf-8")
+                               "forecast_written_history": history, "forecast_hourly": hourly,
+                               "series_window": station}), encoding="utf-8")
     print(f"run {run}: {len(aggs)} aggregates, {len(periods)} periods, {len(written)} written -> {OUT}")
 
 

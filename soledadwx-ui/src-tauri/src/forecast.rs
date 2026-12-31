@@ -392,6 +392,75 @@ pub fn trend(
     Ok(rows)
 }
 
+/// The hourly quantities the timeline draws: temperature, precipitation and gusts, under
+/// each source's own variable name (NWS grid, Open-Meteo).
+const TIMELINE_VARIABLES: [&str; 6] = [
+    "temperature",
+    "temperature_2m",
+    "quantitativePrecipitation",
+    "precipitation",
+    "windGust",
+    "wind_gusts_10m",
+];
+
+/// One forecast value over its valid interval, in the source's own units. `kind` says how
+/// to read it: `point` (an instant), `step` (held over the interval) or `sum` (a total).
+#[derive(Serialize, Debug, PartialEq)]
+pub struct HourlyValue {
+    pub model: String,
+    pub variable: String,
+    pub kind: String,
+    pub start_utc: i64,
+    pub end_utc: i64,
+    pub value: f64,
+    pub unit: String,
+}
+
+#[derive(Serialize, Debug)]
+pub struct Hourly {
+    pub run_id: i64,
+    pub values: Vec<HourlyValue>,
+}
+
+/// The timeline's hourly values for the run the page already chose (`ForecastPage::run_id`),
+/// so the timeline never mixes runs with the rest of the page (Meridian 2076).
+pub fn hourly(run_id: i64) -> Result<Hourly, String> {
+    let conn = open()?;
+    Ok(Hourly {
+        run_id,
+        values: hourly_for(&conn, run_id)?,
+    })
+}
+
+fn hourly_for(conn: &Connection, run: i64) -> Result<Vec<HourlyValue>, String> {
+    let marks = vec!["?"; TIMELINE_VARIABLES.len()].join(", ");
+    let sql = format!(
+        "SELECT model, variable, kind, valid_start_utc, valid_end_utc, value, unit
+         FROM vals WHERE run_id = ? AND variable IN ({marks})
+         ORDER BY model, variable, valid_start_utc"
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let args: Vec<&dyn rusqlite::ToSql> = std::iter::once(&run as &dyn rusqlite::ToSql)
+        .chain(TIMELINE_VARIABLES.iter().map(|v| v as &dyn rusqlite::ToSql))
+        .collect();
+    let rows = stmt
+        .query_map(args.as_slice(), |r| {
+            Ok(HourlyValue {
+                model: r.get(0)?,
+                variable: r.get(1)?,
+                kind: r.get(2)?,
+                start_utc: r.get(3)?,
+                end_utc: r.get(4)?,
+                value: r.get(5)?,
+                unit: r.get(6)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(rows)
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 pub struct WrittenPoint {
     pub writer: String,
@@ -560,6 +629,34 @@ mod tests {
         let h = written_history_in(&c, "rain", 10, 20).unwrap();
         let got: Vec<(i64, Option<f64>)> = h.iter().map(|p| (p.received_utc, p.point)).collect();
         assert_eq!(got, vec![(100, Some(2.7)), (200, Some(2.8))]);
+    }
+
+    #[test]
+    fn hourly_keeps_one_run_and_the_timeline_variables() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE vals (capture_id INTEGER, run_id INTEGER, source TEXT, model TEXT, variable TEXT,
+                kind TEXT, valid_start_utc INTEGER, valid_end_utc INTEGER, value REAL, unit TEXT);
+             INSERT INTO vals VALUES (1, 7, 'open-meteo', 'gfs', 'temperature_2m', 'point', 20, 20, 15.0, '°C');
+             INSERT INTO vals VALUES (1, 7, 'open-meteo', 'gfs', 'temperature_2m', 'point', 10, 10, 14.0, '°C');
+             INSERT INTO vals VALUES (1, 7, 'open-meteo', 'gfs', 'cloud_cover', 'point', 10, 10, 90.0, '%');
+             INSERT INTO vals VALUES (2, 6, 'open-meteo', 'gfs', 'temperature_2m', 'point', 10, 10, 99.0, '°C');
+             INSERT INTO vals VALUES (3, 7, 'nws', 'nws-grid', 'quantitativePrecipitation', 'sum', 0, 21600, 2.5, 'wmoUnit:mm');",
+        )
+        .unwrap();
+        let h = hourly_for(&c, 7).unwrap();
+        let got: Vec<(&str, &str, i64, f64)> = h
+            .iter()
+            .map(|v| (v.model.as_str(), v.variable.as_str(), v.start_utc, v.value))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("gfs", "temperature_2m", 10, 14.0),
+                ("gfs", "temperature_2m", 20, 15.0),
+                ("nws-grid", "quantitativePrecipitation", 0, 2.5),
+            ]
+        );
     }
 
     #[test]
