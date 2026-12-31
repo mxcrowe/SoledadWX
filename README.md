@@ -4,7 +4,7 @@ A desktop weather station application for Mount Soledad, La Jolla.
 
 It began as a replacement for Cumulus (Sandysoft), the station's software from 2009 to 2018. In July 2026 the goal changed from "replicate Cumulus" to "beat Cumulus", and by December 2026 it does. It has three parts: a live **Console** of watch-dial gauges, a mechanical **Barograph** that draws on paper, and an **Archive** of 17 years of hyper-local history with records, synopses and analysis built on it. AI forecasting trained on that Archive is the capstone, still to come.
 
-The vision, data architecture and vocabulary are in **[ARCHITECTURE.md](ARCHITECTURE.md)**. Deferred work is in **[BACKLOG.md](BACKLOG.md)**. The page roadmap is `Dashboard/PAGES_SPEC.md`.
+The vision, data architecture and vocabulary are in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**. Deferred work is in **[docs/BACKLOG.md](docs/BACKLOG.md)**. The page roadmap is `Dashboard/PAGES_SPEC.md`.
 
 ---
 
@@ -76,7 +76,7 @@ Ambient keys come from [ambientweather.net/account](https://ambientweather.net/a
 
 ## Repository layout
 
-See [ARCHITECTURE.md §7](ARCHITECTURE.md#7-repository-layout).
+See [ARCHITECTURE.md §7](docs/ARCHITECTURE.md#7-repository-layout).
 
 ---
 

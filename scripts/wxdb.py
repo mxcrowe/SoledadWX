@@ -1,7 +1,7 @@
 """
 Shared database layer for SoledadWX importers.
 
-Implements the three-layer model from ARCHITECTURE.md §3.3:
+Implements the three-layer model from docs/ARCHITECTURE.md §3.3:
   sources        — provenance inventory (who observed)
   metrics        — dictionary of canonical metric names (what can be observed)
   observations   — raw readings, long format, native resolution (what was observed)
@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS quality_periods (
 -- The canonical resolver: best-known value per (metric, timestamp), chosen
 -- by the time-period priority map. Sources not listed for a period are
 -- excluded entirely (e.g. off-site KSAN data can be rank-limited to gap
--- periods only). This is the ARCHITECTURE.md §3.3 "canonical view".
+-- periods only). This is the docs/ARCHITECTURE.md §3.3 "canonical view".
 CREATE VIEW IF NOT EXISTS canonical_observations AS
 SELECT metric_id, ts_utc, source_id, value FROM (
     SELECT o.metric_id, o.ts_utc, o.source_id, o.value,
@@ -190,7 +190,7 @@ SOURCES = [
      "Nearby La Jolla PWS, same microclimate. Gap-fill only (2014 outage)."),
 ]
 
-# Priority map from ARCHITECTURE.md §3.3. Epochs computed in ensure_schema().
+# Priority map from docs/ARCHITECTURE.md §3.3. Epochs computed in ensure_schema().
 # (start_iso, end_iso_or_None, kind, rank)
 # wu_pws is the same physical roof (KCALAJOL6), so it ranks directly under
 # each era's native logger and fills that logger's holes. SD card was a dead

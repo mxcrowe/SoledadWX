@@ -186,8 +186,7 @@ Going forward, the PC sleeps nightly. Backfill fills the hole from Ambient REST 
 ```
 SoledadWX/
 ├── README.md                 ← orientation and build steps
-├── ARCHITECTURE.md           ← this file
-├── BACKLOG.md                ← deferred work, newest context last
+├── docs/                     ← ARCHITECTURE.md (this file), BACKLOG.md, reviews and project history
 ├── soledadwx-ui/             ← the product: Tauri + React + Rust
 │   ├── src/                  ← Dashboard pages (Console.tsx, Charts.tsx, ...), astro.ts, units.ts
 │   ├── src/barograph/        ← three.js Barograph scene and chart paper

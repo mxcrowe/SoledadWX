@@ -1,7 +1,7 @@
 """
 Query layer: canonical series + on-demand resampling.
 
-The archive preserves native resolution per source (ARCHITECTURE.md §3.4);
+The archive preserves native resolution per source (docs/ARCHITECTURE.md §3.4);
 this module is the resampler that sits between the raw observations and any
 consumer (Analyst UI, reports, the Oracle). Resolution is chosen at query
 time, never baked in at ingest.

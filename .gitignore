@@ -92,3 +92,20 @@ data/forecasts/
 
 # dev harness snapshot of live forecast values (soledadwx-ui/forecast.html)
 soledadwx-ui/dev/
+
+# Personal: Michael's own notes, reference images and videos. Local only, never public.
+# Anything dropped in /private/ is never committed either.
+/private/
+/REVIEW.md
+/docs/REVIEW.md
+/CumulusAI_Implementation_Plan.md
+/docs/CumulusAI_Implementation_Plan.md
+/SoledadWX - CumulusAI History.md
+/docs/SoledadWX - CumulusAI History.md
+Dashboard/Barograph/Sample*.png
+Dashboard/Barograph/Videos/
+Dashboard/Gauges/Patek*.png
+Dashboard/Gauges/*breitling*.jpg
+Dashboard/Gauges/barometer.png
+# Before-snapshots from data fixes (station data stays local, like the rest of data/)
+data/corrections/
