@@ -24,6 +24,12 @@ The rules this follows (Volta 1687/1693, Meridian 1683, Argus 1688):
   name and version alone (breadboard-2; Volta's review, 27 Dec, found the
   contact going to both). Open-Meteo: one call per slot for all models, far below
   the free limits. `gfs_seamless` is never requested (it is HRRR, then GFS).
+- breadboard-4 (31 Dec; Volta 1870, 2068): the AFD's issue time is read from the
+  body's top level; Open-Meteo states no run time, so its `issued` stays empty
+  and `issued_kind` says "receipt only"; a failed /points lookup with no cached
+  grid writes an NWS gap with the reason, and with a cached grid goes on the
+  run's note; missed slots are stored for up to 60 days, and the note names the
+  first and last slot beyond that. Schema changes are additive (`migrate`).
 """
 
 from __future__ import annotations
@@ -46,9 +52,9 @@ LAT, LON = 32.8192, -117.2406
 STORE_DIR = Path(os.environ.get("SOLEDADWX_FORECAST_DIR")
                  or Path(__file__).resolve().parents[3] / "data" / "forecasts")
 STORE = STORE_DIR / "forecasts.db"
-COLLECTOR_VERSION = "breadboard-3"
+COLLECTOR_VERSION = "breadboard-4"
 SLOT = 3600                 # one capture per product per hour
-MAX_GAP_SLOTS = 24 * 14     # record at most two weeks of missed slots per run
+MAX_GAP_SLOTS = 24 * 60     # record at most 60 days of missed slots per run; older ones are named in the run note
 POINTS_MAX_AGE = 86400      # NWS: Cache-Control max-age on /points
 
 OM_MODELS = ["ncep_nbm_conus", "ncep_hrrr_conus", "ncep_rrfs_conus",
@@ -90,6 +96,7 @@ create table captures (
   ok            integer not null,   -- 1 = body stored; 0 = gap
   gap_reason    text,               -- 'not_run' (asleep/off), 'http 503', 'error: ...'
   issued        text,               -- the source's own issue/update time, if it gives one
+  issued_kind   text,               -- 'source' | 'receipt only' (Open-Meteo states no run time) | 'not stated'
   body_sha256   text references bodies(sha256),
   unique (slot_utc, source, product)
 );
@@ -117,7 +124,16 @@ def open_store() -> sqlite3.Connection:
                  "Refusing to create it here. Run `collect.py init` once to create it.")
     conn = sqlite3.connect(f"file:{STORE.as_posix()}?mode=rw", uri=True, timeout=30)
     conn.execute("pragma foreign_keys = on")
+    migrate(conn)
     return conn
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    """Additive schema changes only. The record's existing rows are never rewritten."""
+    cols = {r[1] for r in conn.execute("pragma table_info(captures)")}
+    if "issued_kind" not in cols:                       # breadboard-4
+        conn.execute("alter table captures add column issued_kind text")
+        conn.commit()
 
 
 def lock_down(folder: Path) -> None:
@@ -203,26 +219,46 @@ def issued_time(source: str, product: str, body: bytes) -> str | None:
         return None
     if source == "nws":
         p = d.get("properties", {}) if isinstance(d, dict) else {}
-        return p.get("updateTime") or p.get("generatedAt") or p.get("issuanceTime") or d.get("updated")
+        # The AFD product carries issuanceTime at the top level, not under properties (Volta 1870).
+        return (p.get("updateTime") or p.get("generatedAt") or p.get("issuanceTime")
+                or d.get("issuanceTime") or d.get("updated"))
     return None
+
+
+def issued_kind(source: str, issued: str | None) -> str:
+    if issued:
+        return "source"
+    return "receipt only" if source == "open-meteo" else "not stated"
 
 
 # ---------------------------------------------------------------- products
 
-def nws_products(conn: sqlite3.Connection, ua: str) -> list[tuple[str, str, str]]:
-    """(product, api, url) for this run. Refreshes the /points lookup once a day."""
+def nws_products(conn: sqlite3.Connection, ua: str) -> tuple[list[tuple[str, str, str]], str | None, str | None]:
+    """(products, gap_reason, note) for this run. Refreshes the /points lookup once a day.
+
+    With no cached grid and a failed lookup, there are no products and every NWS
+    product gets a gap with the real reason. With a cached grid, a failed refresh
+    still fetches, and the failure goes on the run's note (Volta 1870, 2068).
+    """
     age = now() - int(meta(conn, "points_fetched_utc") or 0)
     grid = meta(conn, "points_urls")
+    note = None
     if grid is None or age > POINTS_MAX_AGE:
         f = fetch(f"https://api.weather.gov/points/{LAT},{LON}", ua, "application/geo+json")
-        if f.body:
-            p = json.loads(f.body)["properties"]
-            grid = json.dumps({k: p[k] for k in ("forecast", "forecastHourly", "forecastGridData")}
-                              | {"office": p["gridId"]})
+        try:
+            p = json.loads(f.body)["properties"] if f.body else None
+            fresh = json.dumps({k: p[k] for k in ("forecast", "forecastHourly", "forecastGridData")}
+                               | {"office": p["gridId"]}) if p else None
+        except (ValueError, KeyError, TypeError):
+            fresh, f.error = None, "error: points body not understood"
+        if fresh:
+            grid = fresh
             set_meta(conn, "points_urls", grid)
             set_meta(conn, "points_fetched_utc", str(now()))
-    if grid is None:
-        return []
+        elif grid is None:
+            return [], f"points lookup failed: {f.error}", None
+        else:
+            note = f"points refresh failed ({f.error}); used the cached grid"
     g = json.loads(grid)
     return [
         ("forecast", "nws/gridpoints/forecast", g["forecast"]),
@@ -230,7 +266,7 @@ def nws_products(conn: sqlite3.Connection, ua: str) -> list[tuple[str, str, str]
         ("gridpoint", "nws/gridpoints", g["forecastGridData"]),
         ("afd", "nws/products/AFD", f"https://api.weather.gov/products/types/AFD/locations/{g['office']}/latest"),
         ("alerts", "nws/alerts/active", f"https://api.weather.gov/alerts/active?point={LAT},{LON}"),
-    ]
+    ], None, note
 
 
 ALL_PRODUCTS = [("nws", p) for p in ("forecast", "forecast_hourly", "gridpoint", "afd", "alerts")] \
@@ -239,21 +275,44 @@ ALL_PRODUCTS = [("nws", p) for p in ("forecast", "forecast_hourly", "gridpoint",
 
 # ---------------------------------------------------------------- collect
 
-def record_gaps(conn: sqlite3.Connection, run_id: int, slot: int) -> int:
-    """Store every hourly slot missed since each product's last row, as a gap."""
-    total = 0
+def record_gaps(conn: sqlite3.Connection, run_id: int, slot: int) -> tuple[int, str | None]:
+    """Store every hourly slot missed since each product's last row, as a gap.
+
+    At most MAX_GAP_SLOTS per product. Older missed slots are not stored, and the
+    note names the first and last of them, since those hours will have no rows.
+    """
+    total, dropped = 0, set()
     for source, product in ALL_PRODUCTS:
         last = conn.execute("select max(slot_utc) from captures where source = ? and product = ?",
                             (source, product)).fetchone()[0]
         if last is None:
             continue                              # first run for this product: nothing missed yet
-        missed = list(range(last + SLOT, slot, SLOT))[-MAX_GAP_SLOTS:]
+        missed = list(range(last + SLOT, slot, SLOT))
+        if len(missed) > MAX_GAP_SLOTS:
+            dropped.add((missed[0], missed[-MAX_GAP_SLOTS - 1]))
+            missed = missed[-MAX_GAP_SLOTS:]
         conn.executemany(
             "insert or ignore into captures (run_id, slot_utc, source, product, api, ok, gap_reason) "
             "values (?, ?, ?, ?, '-', 0, 'not_run')",
             [(run_id, s, source, product) for s in missed])
         total += len(missed)
-    return total
+    note = None
+    if dropped:
+        first, last = min(a for a, _ in dropped), max(b for _, b in dropped)
+        note = (f"missed slots beyond the {MAX_GAP_SLOTS // 24}-day cap not stored: "
+                f"first {iso(first)}, last {iso(last)} (local)")
+    return total, note
+
+
+def record_gap(conn, run_id, slot, source, product, reason) -> str:
+    """A gap with a stated reason, for a product that could not be requested this run."""
+    conn.execute(
+        "insert into captures (run_id, slot_utc, source, product, api, ok, gap_reason) values (?,?,?,?,'-',0,?)"
+        " on conflict(slot_utc, source, product) do update set run_id=excluded.run_id,"
+        " gap_reason=excluded.gap_reason where ok = 0",
+        (run_id, slot, source, product, reason))
+    conn.commit()
+    return f"{source}/{product}: GAP {reason}"
 
 
 def capture(conn, run_id, slot, source, product, api, url, ua, accept) -> str:
@@ -264,15 +323,16 @@ def capture(conn, run_id, slot, source, product, api, url, ua, accept) -> str:
     t0 = now()
     f = fetch(url, ua, accept)
     sha = store_body(conn, f.body) if f.body else None
+    issued = issued_time(source, product, f.body) if f.body else None
     conn.execute(
         "insert into captures (run_id, slot_utc, source, product, api, url, requested_utc, received_utc,"
-        " http_status, ok, gap_reason, issued, body_sha256) values (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+        " http_status, ok, gap_reason, issued, issued_kind, body_sha256) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
         " on conflict(slot_utc, source, product) do update set run_id=excluded.run_id, api=excluded.api,"
         " url=excluded.url, requested_utc=excluded.requested_utc, received_utc=excluded.received_utc,"
         " http_status=excluded.http_status, ok=excluded.ok, gap_reason=excluded.gap_reason,"
-        " issued=excluded.issued, body_sha256=excluded.body_sha256",
+        " issued=excluded.issued, issued_kind=excluded.issued_kind, body_sha256=excluded.body_sha256",
         (run_id, slot, source, product, api, url, t0, now(), f.status, 1 if sha else 0,
-         None if sha else f.error, issued_time(source, product, f.body) if f.body else None, sha))
+         None if sha else f.error, issued, issued_kind(source, issued) if sha else None, sha))
     conn.commit()
     return f"{source}/{product}: " + (f"ok {len(f.body):,} bytes" if sha else f"GAP {f.error}")
 
@@ -288,14 +348,21 @@ def cmd_collect() -> None:
     slot = slot_of(t)
     run_id = conn.execute("insert into runs (started_utc, version) values (?, ?)",
                           (t, COLLECTOR_VERSION)).lastrowid
-    gaps = record_gaps(conn, run_id, slot)
+    gaps, gap_note = record_gaps(conn, run_id, slot)
     conn.commit()
     lines = [f"run {run_id} at {iso(t)}, slot {iso(slot)}; {gaps} missed slot-products recorded as gaps"]
-    for product, api, url in nws_products(conn, ua):
+    products, nws_gap, points_note = nws_products(conn, ua)
+    if nws_gap:
+        for _, product in (p for p in ALL_PRODUCTS if p[0] == "nws"):
+            lines.append(record_gap(conn, run_id, slot, "nws", product, nws_gap))
+    for product, api, url in products:
         lines.append(capture(conn, run_id, slot, "nws", product, api, url, ua, "application/geo+json"))
     lines.append(capture(conn, run_id, slot, "open-meteo", "models", "open-meteo/v1/forecast",
                          OM_URL, om_ua, "application/json"))
-    conn.execute("update runs set finished_utc = ?, gap_slots = ? where id = ?", (now(), gaps, run_id))
+    note = "; ".join(n for n in (gap_note, points_note) if n) or None
+    lines += [f"note: {note}"] if note else []
+    conn.execute("update runs set finished_utc = ?, gap_slots = ?, note = ? where id = ?",
+                 (now(), gaps, note, run_id))
     conn.commit()
     conn.close()
     print("\n".join(lines))

@@ -181,3 +181,23 @@
 - **Michael reviewed the three layouts** and wants all three tabs, without duplication. The tonight strip and the rain-by-day table move to the third tab, which becomes *sources and context*; the freed space on the briefing is kept for later. He'd like **a 10-day forecast**: a compact strip under the briefing's day cards, with days 8–10 marked as outlook.
 - **Collector breadboard-3:** Open-Meteo `forecast_days` 4 → 11 (11 UTC days cover 10 local days). One test request, made without the contact: ECMWF, GFS and NBM now run to 10 Jan; RRFS (about 3½ days) and HRRR (about 2) end where they always did. Each capture is about 2½ times larger.
 - **Michael's observation, shown in our own record:** NWS's grid rain for our point on New Year's Day was 1.04 in when the day first came into its 7-day range (25 Dec), then 1.45, 1.87, 1.95, 2.87, 2.91, and 3.30 in by 06:42 today. The earlier zeros mean "out of range", not "dry". **Idea for the page:** on each day card, show how the forecast for that day has changed. Only a store that keeps every forecast can draw it.
+
+### 2026-12-31 · Phase 2b plan: draft 2, and GO
+- Reads on draft 1: Lucida 2065, Argus 2066–2067, Volta 2068, Meridian 2069. All folded into draft 2 (SWX 2070).
+- **The order changes:**
+  - my written forecast rides on step 4 with the briefing;
+  - Arthur is step 5;
+  - the decision record moves to Phase 3, with its rules settled in §6.
+- **Written forecasts are kept as record** in `forecasts.db`, as product `written`.
+- **Volta's pinned numbers, re-run by Fathom:** under hour-ending, 2 Jan is 15 h (1.11 / 0.41 / 0.67 in); `ecmwf_ifs025` gives 2.96 in on 1 Jan; NWS split pro rata gives 2.83 in.
+- **Michael's GO on draft 2.** On Arthur: he runs through the Grok Bot harness on Matrix, much like mine. He'll help settle the write path at step 5; Mailbox letters only until then.
+
+### 2026-12-31 · Step 1: breadboard-4
+- Volta's four fixes are in `collect.py`:
+  - the AFD issue time is read from the body's top level;
+  - Open-Meteo's `issued` stays empty, with `issued_kind = 'receipt only'`;
+  - a failed `/points` lookup with no cached grid writes NWS gaps with the reason, and with a cached grid goes on the run note;
+  - the missed-slot cap is 60 days, and the run note names the first and last slot beyond it.
+- **The schema change is additive:** `migrate` adds `issued_kind`, and existing rows are untouched. The 116 earlier AFD captures keep an empty `issued`; their bodies still carry `issuanceTime`, so the parser can read it there.
+- **16 checks pass offline:** the real stored AFD, Open-Meteo, forecast and grid bodies, a breadboard-3 store migrated, both `/points` failure cases with a stubbed fetch (and no contact to Open-Meteo), and a 70-day silence: 1,440 gaps per product, plus the note. No network calls.
+- The first live run is the scheduled 11:00.
