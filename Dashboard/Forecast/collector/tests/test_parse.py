@@ -38,7 +38,7 @@ def differences(a: Path, b: Path) -> dict:
     parsed.rows is left out: it records what was written at parse time, which
     legitimately differs when a capture was inside the 7-day window then.
     """
-    v = sqlite3.connect(f"file:{a.as_posix()}?mode=ro", uri=True)
+    v = sqlite3.connect(P.collect.sqlite_uri(a, "ro"), uri=True)
     v.execute("attach database ? as other", (b.as_posix(),))
     cols = {"parsed": "capture_id, run_id, slot_utc, received_utc, source, product, ok, error"}
     out = {}
@@ -68,7 +68,7 @@ class Store(unittest.TestCase):
         cls.first_half = P.update(values_path=cls.inc, max_capture_id=ids[len(ids) // 2], quiet=True)
         cls.second_half = P.update(values_path=cls.inc, quiet=True)
         cls.again = P.update(values_path=cls.inc, quiet=True)
-        cls.v = sqlite3.connect(f"file:{cls.full.as_posix()}?mode=ro", uri=True)
+        cls.v = sqlite3.connect(P.collect.sqlite_uri(cls.full, "ro"), uri=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -140,7 +140,7 @@ class Store(unittest.TestCase):
         src.close()
 
     def test_contact_absent_from_values(self):
-        raw = sqlite3.connect(f"file:{P.SOURCE_DB.as_posix()}?mode=ro", uri=True)
+        raw = sqlite3.connect(P.collect.sqlite_uri(P.SOURCE_DB, "ro"), uri=True)
         contact = raw.execute("select value from meta where key = 'contact'").fetchone()[0].encode()
         raw.close()
         self.assertTrue(contact)
@@ -362,6 +362,38 @@ class Behaviour(unittest.TestCase):
         self.assertIn("OverflowError", v.execute("select error from parsed where capture_id = ?", (bad,)).fetchone()[0])
         v.close()
         self.assertEqual(P.update(values_path=self.db, quiet=True)["failing"], 0)   # and the retry heals it
+
+    def test_a_hash_in_the_path_is_safe(self):
+        d = Path(self.tmp.name) / "a#b"                   # Windows forbids ? in names; # is the real risk
+        d.mkdir()
+        src = d / "forecasts.db"
+        live = sqlite3.connect(P.collect.sqlite_uri(P.SOURCE_DB, "ro"), uri=True)
+        copy = sqlite3.connect(src)
+        live.backup(copy)
+        live.close()
+        copy.close()
+        r = P.update(source_path=src, values_path=d / "values.db", quiet=True)
+        self.assertGreater(r["captures_read"], 0)
+        self.assertEqual(r["errors"], 0)
+
+    def test_overlapping_intervals_are_refused(self):
+        rows = [("nws-grid", "quantitativePrecipitation", "sum", utc(2027, 1, 15, 0), utc(2027, 1, 15, 2), 2.0, "mm"),
+                ("nws-grid", "quantitativePrecipitation", "sum", utc(2027, 1, 15, 1), utc(2027, 1, 15, 3), 2.0, "mm")]
+        with self.assertRaises(ValueError):
+            P.aggregate_rows(rows)
+
+    def test_one_common_run_per_page(self):
+        v = self.con()
+        nws, om = P.complete_runs(v, "nws")[0], P.complete_runs(v, "open-meteo")[0]
+        self.assertEqual(P.common_run(v), min(nws, om) if nws != om else nws)
+        # make the newest NWS run incomplete: the page falls back to the newest run complete for both
+        v.execute("update parsed set ok = 0 where run_id = ? and source = 'nws' and product = 'gridpoint'", (nws,))
+        both = set(P.complete_runs(v, "nws")) & set(P.complete_runs(v, "open-meteo"))
+        self.assertEqual(P.common_run(v), max(both))
+        self.assertNotEqual(P.common_run(v), nws)
+        self.assertIsNone(P.value_at(v, P.common_run(v), "open-meteo", "ecmwf_ifs025", "rain", "2099-01-01"))
+        v.rollback()
+        v.close()
 
     def test_failed_alerts_do_not_hide_a_complete_run(self):
         v = self.con()

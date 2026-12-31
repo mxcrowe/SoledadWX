@@ -1481,6 +1481,30 @@ fn day_ext(conn: &Connection, metric: &str, expr: &str, want_max: bool, basis: B
     .ok()
 }
 
+/// The wettest days on record, wettest first, on the same quality-checked basis as the
+/// Records page's "Wettest day" (`qc_max` of the daily rain), so the two never disagree.
+/// For the forecast page's record context (Phase 2b, sketch C).
+pub fn wettest_days(n: i64) -> Result<Vec<DayValue>, String> {
+    let conn = open_read().map_err(|e| e.to_string())?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT r.qc_max, r.day_local FROM daily_rollups r
+             JOIN metrics m ON m.id = r.metric_id
+             WHERE m.name = 'dailyrainin' AND r.qc_max IS NOT NULL
+               AND r.day_local < date('now', 'localtime')   -- today's total is still growing (Lucida 2079)
+             ORDER BY r.qc_max DESC, r.day_local LIMIT ?1",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(rusqlite::params![n.clamp(1, 50)], |r| {
+            Ok(DayValue { value: r.get(0)?, day: r.get(1)? })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(rows)
+}
+
 /// The raw record, kept only when it says something the headline doesn't.
 fn differs<T>(headline: f64, raw: Option<(f64, T)>) -> Option<(f64, T)> {
     raw.filter(|(v, _)| (v - headline).abs() > 1e-9)

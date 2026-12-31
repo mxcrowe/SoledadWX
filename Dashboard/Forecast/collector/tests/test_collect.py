@@ -10,11 +10,15 @@ connection, which refuses the meta table).
 
 from __future__ import annotations
 
+import contextlib
 import gzip
+import io
 import json
+import os
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -147,6 +151,105 @@ class Collector(unittest.TestCase):
                          slot - C.MAX_GAP_SLOTS * 3600)
         self.assertIsNone(C.record_gaps(conn, 3, slot)[1])
         conn.close()
+
+
+
+class Written(unittest.TestCase):
+    """Breadboard-6 and parser p3: written forecasts, recorded and parsed (Phase 2b §3.4)."""
+
+    GOOD = {"run_id": 120, "written_at": "2026-12-31T13:00:00-08:00", "writer": "fathom", "model": "claude-opus-5-5",
+            "summary": "Rain.", "text": "Heavy rain on New Year's Day.", "notes": "test",
+            "calls": [{"variable": "rain", "period_start_utc": "2027-01-01T08:00:00Z",
+                       "period_end_utc": "2027-01-02T08:00:00Z", "point": 2.6, "low": 2.1, "high": 3.0, "unit": "in"}]}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = (C.STORE, C.STORE_DIR)
+        C.STORE_DIR = Path(self.tmp.name)
+        C.STORE = C.STORE_DIR / "forecasts.db"
+        self.assertNotEqual(C.STORE.resolve(), LIVE.resolve())
+        c = sqlite3.connect(C.STORE)
+        c.executescript(C.SCHEMA)
+        c.execute("insert into meta values ('contact', 'test@example.invalid')")
+        c.commit()
+        c.close()
+        (C.STORE_DIR / "fathom").mkdir()
+
+    def tearDown(self):
+        C.STORE, C.STORE_DIR = self.saved
+        self.tmp.cleanup()
+
+    def drop(self, name, d, age=60, writer="fathom"):
+        f = C.STORE_DIR / writer / name
+        f.write_text(json.dumps(d) if isinstance(d, dict) else d, encoding="utf-8")
+        old = time.time() - age
+        os.utime(f, (old, old))
+        return f
+
+    def run_capture(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            C.cmd_capture_written()
+        return out.getvalue()
+
+    def rows(self):
+        c = sqlite3.connect(C.STORE)
+        r = c.execute("select source, product, ok, gap_reason, url from captures order by id").fetchall()
+        c.close()
+        return r
+
+    def test_good_file_is_recorded_once_and_parsed(self):
+        self.drop("f1.json", self.GOOD)
+        self.assertIn("ok f1.json", self.run_capture())
+        self.assertIn("nothing new", self.run_capture().replace("no new written forecasts", "nothing new"))
+        self.assertEqual(self.rows(), [("fathom", "written", 1, None, "f1.json")])
+        v = sqlite3.connect(C.STORE_DIR / "values.db")
+        w = v.execute("select writer, based_on_run, summary from written").fetchall()
+        calls = v.execute("select variable, start_utc, end_utc, point, low, high, unit from written_calls").fetchall()
+        v.close()
+        self.assertEqual(w, [("fathom", "120", "Rain.")])
+        self.assertEqual(calls, [("rain", 1798790400, 1798876800, 2.6, 2.1, 3.0, "in")])
+
+    def test_bad_files_are_kept_but_rejected(self):
+        self.drop("notjson.json", "{oops")
+        self.drop("wrongwriter.json", dict(self.GOOD, writer="arthur"))
+        self.drop("nooffset.json", dict(self.GOOD, written_at="2026-12-31T13:00:00"))
+        self.drop("badcall.json", dict(self.GOOD, calls=[{"variable": "rain", "point": "lots"}]))
+        out = self.run_capture()
+        self.assertEqual(out.count("REJECTED"), 4, out)
+        reasons = {r[4]: r[3] for r in self.rows()}
+        self.assertIn("not JSON", reasons["notjson.json"])
+        self.assertIn("writer 'arthur' in the fathom folder", reasons["wrongwriter.json"])
+        self.assertIn("offset", reasons["nooffset.json"])
+        self.assertIn("call 0", reasons["badcall.json"])
+        self.assertTrue(all(r[2] == 0 for r in self.rows()))
+
+    def test_bad_calls_are_rejected(self):
+        call = self.GOOD["calls"][0]
+        self.drop("backwards.json", dict(self.GOOD, calls=[dict(call, period_end_utc="2027-01-01T07:00:00Z")]))
+        self.drop("furlongs.json", dict(self.GOOD, calls=[dict(call, unit="furlongs")]))
+        self.drop("mood.json", dict(self.GOOD, calls=[dict(call, variable="mood")]))
+        self.run_capture()
+        reasons = {r[4]: r[3] for r in self.rows()}
+        self.assertIn("ends before it starts", reasons["backwards.json"])
+        self.assertIn("unit 'furlongs'", reasons["furlongs.json"])
+        self.assertIn("variable 'mood'", reasons["mood.json"])
+
+    def test_a_tmp_file_is_never_read(self):
+        self.drop("half.json.tmp", "{\"run_id\": 1")
+        self.run_capture()
+        self.assertEqual(self.rows(), [])
+
+    def test_a_file_still_being_written_waits(self):
+        self.drop("young.json", self.GOOD, age=0)
+        self.run_capture()
+        self.assertEqual(self.rows(), [])
+
+    def test_two_files_in_one_second_both_kept(self):
+        self.drop("a.json", self.GOOD)
+        self.drop("b.json", dict(self.GOOD, summary="Rain, revised."))
+        self.run_capture()
+        self.assertEqual([r[4] for r in self.rows()], ["a.json", "b.json"])
 
 
 if __name__ == "__main__":

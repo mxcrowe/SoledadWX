@@ -8,6 +8,7 @@ import Charts from "./Charts";
 import Synopsis from "./Synopsis";
 import Extremes from "./Extremes";
 import Barograph from "./Barograph";
+import Forecast from "./Forecast";
 import { displayUnit, fmtKt, MPH_TO_KT, unitFactor, WIND_UNIT } from "./units";
 import "./App.css";
 
@@ -228,7 +229,7 @@ const NAV: [View, string, string][] = [
   ["extremes", "Soledad Extremes", "⇅"],
 ];
 
-const BUILT: View[] = ["console", "live", "today", "charts", "analyst", "records", "synopsis", "extremes", "barograph"];
+const BUILT: View[] = ["console", "live", "today", "microforecast", "charts", "analyst", "records", "synopsis", "extremes", "barograph"];
 
 function Placeholder({ label }: { label: string }) {
   return (
@@ -330,6 +331,7 @@ function App() {
       <main className="content">
       {view === "console" && <Console reading={reading} />}
       {view === "today" && <DayYest />}
+      {view === "microforecast" && <Forecast reading={reading} />}
       {view === "charts" && <Charts />}
       {view === "analyst" && <Analyst />}
       {view === "records" && <Records />}

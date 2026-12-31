@@ -173,6 +173,7 @@ fn open_dashboard(app: &AppHandle) {
 }
 
 pub mod db;
+pub mod forecast;
 pub mod models;
 use models::AmbientReading;
 
@@ -250,6 +251,26 @@ async fn extremes() -> Result<db::ExtremesReport, String> {
 #[tauri::command]
 async fn synopsis(start: String, end: String) -> Result<db::Synopsis, String> {
     off_main(move || db::synopsis(&start, &end)).await
+}
+
+#[tauri::command]
+async fn forecast_page() -> Result<forecast::ForecastPage, String> {
+    off_main(forecast::page).await
+}
+
+#[tauri::command]
+async fn forecast_trend(
+    model: String,
+    target_date: String,
+    statistic: String,
+    cut: String,
+) -> Result<Vec<forecast::TrendPoint>, String> {
+    off_main(move || forecast::trend(&model, &target_date, &statistic, &cut)).await
+}
+
+#[tauri::command]
+async fn wettest_days(n: i64) -> Result<Vec<db::DayValue>, String> {
+    off_main(move || db::wettest_days(n)).await
 }
 
 #[tauri::command]
@@ -553,7 +574,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             greet, db_status, query_series, series_window, range_stats, console_stats, wind_rose, series_hours,
-            records, day_compare, synopsis, extremes
+            records, day_compare, synopsis, extremes, forecast_page, forecast_trend, wettest_days
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

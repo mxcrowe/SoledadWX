@@ -89,3 +89,6 @@ Dashboard/Gauges/renders/
 
 # Micro-forecast data: the collector's store (holds the NWS contact) and Phase 0 pulls/products stay on Matrix
 data/forecasts/
+
+# dev harness snapshot of live forecast values (soledadwx-ui/forecast.html)
+soledadwx-ui/dev/

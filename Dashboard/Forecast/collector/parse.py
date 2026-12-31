@@ -56,13 +56,14 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import collect  # noqa: E402  (the store location and model list, so the two never drift)
 
-PARSER_VERSION = "p2"
+PARSER_VERSION = "p3"
 TZ = ZoneInfo("America/Los_Angeles")
 UTC = timezone.utc
 HOURLY_KEEP = 7 * 86400          # vals and hourly periods: captures of the last 7 days
 SOURCE_DB = collect.STORE
 VALUES_DB = collect.STORE_DIR / "values.db"
-PRODUCTS = ("models", "gridpoint", "forecast", "forecast_hourly", "alerts")   # AFD sections: parser v1.1
+HOURLY_PRODUCTS = ("models", "gridpoint", "forecast", "forecast_hourly", "alerts")   # AFD sections: parser v1.1
+PRODUCTS = HOURLY_PRODUCTS + ("written",)          # written forecasts, from collect.WRITERS
 
 # Open-Meteo: the variables that describe the hour ending at their timestamp, and how.
 OM_PRECEDING = {"precipitation": "sum", "precipitation_probability": "prob", "wind_gusts_10m": "max"}
@@ -135,9 +136,22 @@ create table alerts (
 create table pinned (                      -- captures whose hourly rows outlive the 7-day window
   capture_id integer primary key, pinned_utc integer not null, why text
 );
+create table written (                   -- one row per written forecast (Phase 2b §3.4)
+  capture_id integer primary key, writer text not null, model text,
+  based_on_run text,                       -- the writer's run_id, verbatim
+  written_at_utc integer not null, received_utc integer not null,
+  summary text not null, text text not null, notes text
+);
+create table written_calls (
+  capture_id integer not null, n integer not null, variable text not null,
+  start_utc integer not null, end_utc integer not null,
+  point real, low real, high real, unit text not null,
+  primary key (capture_id, n)
+) without rowid;
 create index aggregates_target on aggregates (model, cut, target_date, statistic);
 """
-TABLES = ("meta", "parse_runs", "parsed", "vals", "aggregates", "periods", "alerts", "pinned")
+TABLES = ("meta", "parse_runs", "parsed", "vals", "aggregates", "periods", "alerts", "pinned",
+          "written", "written_calls")
 
 
 # ---------------------------------------------------------------- time
@@ -268,8 +282,8 @@ def summarize(series: list[tuple], a: int, b: int, how: str) -> tuple[float, flo
     sources' points are hourly). An interval counts for its overlap with [a, b);
     a 'sum' contributes its value pro rata to that overlap, by elapsed seconds.
     Assumes a series' intervals don't overlap: overlapping ones would overstate
-    coverage and double-count a sum (Meridian 2076). None do in the record to
-    31 Dec; rejecting them is a step 4 safeguard.
+    coverage and double-count a sum (Meridian 2076). aggregate_rows() refuses a
+    series that overlaps, so its capture is recorded as failing, visibly.
     """
     covered, total, wsum, picks = 0, 0.0, 0.0, []
     for kind, s, e, v in series:
@@ -302,6 +316,11 @@ def aggregate_rows(rows: list[tuple]) -> list[tuple]:
     out = []
     for (model, var), series in by.items():
         unit = units[(model, var)]
+        spans = sorted((s, e) for kind, s, e, _ in series if kind != "point")
+        for (s0, e0), (s1, e1) in zip(spans, spans[1:]):
+            if s1 < e0:          # coverage and sums assume disjoint intervals (Meridian 2076)
+                raise ValueError(f"overlapping intervals in {model}/{var}: "
+                                 f"[{collect.iso(s0)}, {collect.iso(e0)}) and [{collect.iso(s1)}, {collect.iso(e1)})")
         if series[0][0] == "official":                       # NWS's own max/min, over NWS's own window
             stat, cut = ("temp_max_official", "day") if var == "maxTemperature" else ("temp_min_official", "night")
             for _, s, e, v in series:
@@ -329,7 +348,7 @@ def aggregate_rows(rows: list[tuple]) -> list[tuple]:
 
 def open_source(path: Path = SOURCE_DB) -> sqlite3.Connection:
     """forecasts.db, read-only, with every read of `meta` (the contact) refused."""
-    conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=30)
+    conn = sqlite3.connect(collect.sqlite_uri(path, "ro"), uri=True, timeout=30)
 
     def guard(action, arg1, arg2, dbname, trigger):
         if action == sqlite3.SQLITE_READ and arg1 == "meta":
@@ -389,6 +408,19 @@ def parse_one(vconn, cap: tuple, body: dict, keep_hourly: bool) -> int:
             vconn.executemany("insert into periods values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                               [(cid, run_id, product, *r) for r in rows])
             n += len(rows)
+    elif product == "written":
+        notes = body.get("notes")
+        vconn.execute("insert into written values (?,?,?,?,?,?,?,?,?)",
+                      (cid, source, body.get("model"), str(body["run_id"]), ts_of(str(body["written_at"])),
+                       received, body["summary"], body["text"],
+                       notes if isinstance(notes, str) or notes is None else json.dumps(notes)))
+        calls = [(cid, i, str(c["variable"]), ts_of(str(c["period_start_utc"])), ts_of(str(c["period_end_utc"])),
+                  c.get("point"), c.get("low"), c.get("high"), str(c["unit"])) for i, c in enumerate(body["calls"])]
+        for c in calls:
+            if c[4] <= c[3]:
+                raise ValueError(f"call {c[1]}: period ends before it starts")
+        vconn.executemany("insert into written_calls values (?,?,?,?,?,?,?,?,?)", calls)
+        n += 1 + len(calls)
     elif product == "alerts":
         rows = nws_alert_rows(body)
         vconn.executemany("insert into alerts values (?,?,?,?,?,?,?,?,?,?)", [(cid, run_id, *r) for r in rows])
@@ -408,8 +440,9 @@ def update(source_path: Path = SOURCE_DB, values_path: Path = VALUES_DB,
     v.commit()
     limit = max_capture_id if max_capture_id is not None else 1 << 62
     marks = ",".join("?" * len(PRODUCTS))
-    newest = src.execute(f"select max(slot_utc) from captures where ok = 1 and product in ({marks}) and id <= ?",
-                         (*PRODUCTS, limit)).fetchone()[0] or 0
+    hourly = ",".join("?" * len(HOURLY_PRODUCTS))
+    newest = src.execute(f"select max(slot_utc) from captures where ok = 1 and product in ({hourly}) and id <= ?",
+                         (*HOURLY_PRODUCTS, limit)).fetchone()[0] or 0
     keep_from = newest - HOURLY_KEEP                       # hourly rows for slots after this
     done = {r[0] for r in v.execute("select capture_id from parsed where ok = 1")}   # failures are retried (Volta 2072)
     pins = {r[0] for r in v.execute("select capture_id from pinned")}
@@ -424,7 +457,7 @@ def update(source_path: Path = SOURCE_DB, values_path: Path = VALUES_DB,
         read += 1
         try:
             # A capture's rows are replaced whole: an earlier failure, or rows a pin put in first.
-            for table in ("parsed", "vals", "aggregates", "periods", "alerts"):
+            for table in ("parsed", "vals", "aggregates", "periods", "alerts", "written", "written_calls"):
                 v.execute(f"delete from {table} where capture_id = ?", (cap[0],))
             n = parse_one(v, tuple(cap), json.loads(gzip.decompress(gz)),
                           keep_hourly=cap[2] > keep_from or cap[0] in pins)
@@ -484,8 +517,8 @@ def latest(vconn, source: str, model: str, statistic: str, target_date: str, cut
 
     The one-run rule (plan §2.8) within ONE source. It does not hold a page to one
     run across sources: two calls can return NWS from one run and Open-Meteo from
-    another (Meridian 2076). A page comparing sources picks their newest common
-    run once and reads every value against it (a step 4 helper).
+    another (Meridian 2076). A page comparing sources uses common_run() once, and
+    value_at() for every value.
     """
     for run_id in complete_runs(vconn, source):
         row = vconn.execute("""select value, unit, hours_covered, hours_full from aggregates
@@ -495,6 +528,24 @@ def latest(vconn, source: str, model: str, statistic: str, target_date: str, cut
         if row:
             return (run_id, *row)
     return None
+
+
+def common_run(vconn, sources=("nws", "open-meteo")) -> int | None:
+    """The newest run complete for every source the page compares, chosen once per page
+    (Meridian 2076). Every comparison is then read with value_at() against it."""
+    common = None
+    for s in sources:
+        runs = set(complete_runs(vconn, s))
+        common = runs if common is None else common & runs
+    return max(common) if common else None
+
+
+def value_at(vconn, run_id: int, source: str, model: str, statistic: str, target_date: str, cut: str = "day"):
+    """One value from one run: (value, unit, covered, full), or None. A missing value stays missing."""
+    return vconn.execute("""select value, unit, hours_covered, hours_full from aggregates
+                            where run_id = ? and source = ? and model = ? and statistic = ?
+                            and target_date = ? and cut = ?""",
+                         (run_id, source, model, statistic, target_date, cut)).fetchone()
 
 
 def pin(capture_id: int, why: str, source_path: Path = SOURCE_DB, values_path: Path = VALUES_DB) -> int:
@@ -534,9 +585,9 @@ def trend(vconn, model: str, target_date: str, statistic: str, cut: str = "day")
 
 
 def status(values_path: Path = VALUES_DB) -> None:
-    v = sqlite3.connect(f"file:{values_path.as_posix()}?mode=ro", uri=True)
+    v = sqlite3.connect(collect.sqlite_uri(values_path, "ro"), uri=True)
     print("parser version:", v.execute("select value from meta where key = 'parser_version'").fetchone()[0])
-    for t in ("parsed", "vals", "aggregates", "periods", "alerts", "pinned"):
+    for t in ("parsed", "vals", "aggregates", "periods", "alerts", "pinned", "written", "written_calls"):
         print(f"  {t:<11} {v.execute(f'select count(*) from {t}').fetchone()[0]:>10,}")
     print("  errors:", v.execute("select count(*) from parsed where ok = 0").fetchone()[0])
     print("  last run:", v.execute("select * from parse_runs order by id desc limit 1").fetchone())
@@ -566,7 +617,7 @@ def main() -> None:
     elif a.cmd == "pin":
         print(f"capture {a.capture}: {pin(a.capture, a.why)} hourly rows held")
     else:
-        v = sqlite3.connect(f"file:{VALUES_DB.as_posix()}?mode=ro", uri=True)
+        v = sqlite3.connect(collect.sqlite_uri(VALUES_DB, "ro"), uri=True)
         for rec, val, unit, cov, full in trend(v, a.model, a.date, a.stat, a.cut):
             flag = "" if cov >= full else f"  partial {cov:g} of {full:g} h"
             print(f"{collect.iso(rec)}  {val:9.3f} {unit}{flag}")

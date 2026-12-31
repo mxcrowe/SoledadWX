@@ -1,0 +1,110 @@
+/* The Micro-forecast page (Phase 2b step 4), from the reviewed sketches of 30 Dec. */
+.fc { font-family: "Segoe UI", system-ui, sans-serif; max-width: 1500px; margin: 0 auto; text-align: left; }
+.fc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.5rem; padding: 0.6rem 1rem;
+  border-radius: 10px; background: rgba(128,128,128,0.10); margin-bottom: 0.8rem; flex-wrap: wrap; }
+.fc-header h2 { margin: 0; font-size: 1.6rem; color: cornflowerblue; }
+.fc-sub { font-size: 0.85rem; opacity: 0.8; margin-top: 0.15rem; }
+.fc-clock { text-align: right; font-size: 0.85rem; }
+.fc-time { font-size: 1.5rem; color: #ff8c1a; font-variant-numeric: tabular-nums; }
+.fc-warn { color: #e0a050; }
+.fc-tabs { display: flex; gap: 0.5rem; justify-content: center; margin: 0.2rem 0 0.9rem; }
+.fc-tab { padding: 0.4rem 1.2rem; border-radius: 8px; border: 1px solid rgba(128,128,128,0.35); background: transparent;
+  color: inherit; cursor: pointer; font-size: 0.95rem; font-family: inherit; }
+.fc-tab.active { background: rgba(100,148,237,0.25); border-color: cornflowerblue; }
+.fc-panel { background: rgba(128,128,128,0.10); border-radius: 10px; padding: 0.7rem 1rem 0.9rem; }
+.fc-panel h3 { margin: 0 0 0.55rem; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.7;
+  border-bottom: 1px solid rgba(128,128,128,0.25); padding-bottom: 0.3rem; font-weight: 600; }
+.fc-h4 { margin: 0.9rem 0 0.4rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.7; font-weight: 600; }
+.fc-empty { text-align: center; padding: 2rem; opacity: 0.8; }
+.fc-grid { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.fc-top { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); }
+.fc-col { display: flex; flex-direction: column; gap: 1rem; }
+.fc-headline { font-size: 1.5rem; font-weight: 600; margin: 0.1rem 0 0.5rem; line-height: 1.25; }
+.fc-headline.small { font-size: 1.15rem; }
+.fc-prose { font-size: 1rem; line-height: 1.55; color: #d8d6d0; margin: 0 0 0.5rem; }
+.fc-prose.small { font-size: 0.88rem; line-height: 1.5; margin-top: 0.5rem; }
+.fc-byline, .fc-mini { font-size: 0.78rem; color: #b4b4b4; margin-top: 0.4rem; }
+.fc-lead { color: #f4f2ec; font-weight: 600; }
+.fc-dim { color: #9c9c9c; }
+.fc-dim.small, .small { font-size: 0.8rem; }
+.fc-other { margin-top: 0.9rem; padding-top: 0.6rem; border-top: 1px dashed rgba(128,128,128,0.3); }
+.fc-other-head { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.7; margin-bottom: 0.3rem; }
+.fc-chips { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.4rem 0 0.2rem; }
+.fc-chip { font-size: 0.82rem; padding: 0.25rem 0.65rem; border-radius: 999px; border: 1px solid rgba(128,128,128,0.4); }
+.fc-chip b { font-weight: 600; }
+.fc-chip::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #9c9c9c;
+  margin-right: 7px; vertical-align: 1px; }
+.fc-chip.sev-severe::before, .fc-chip.sev-extreme::before { background: #e05a4a; }
+.fc-chip.sev-moderate::before { background: #e0a050; }
+.fc-chip.sev-minor::before { background: #d8c860; }
+.fc-conf-row { display: grid; grid-template-columns: 8.5rem 4.5rem 1fr; gap: 0.6rem; font-size: 0.88rem; padding: 0.1rem 0;
+  white-space: pre; }
+.fc-conf-row .fc-dim { white-space: normal; font-size: 0.82rem; }
+.fc-conf-row .lvl { font-weight: 600; }
+.fc-conf-row .lvl.spread { color: #e0a050; }
+.fc-row { display: flex; align-items: baseline; gap: 0.5rem; padding: 0.16rem 0; }
+.fc-row .l { flex: 1; opacity: 0.75; font-size: 0.9rem; }
+.fc-row .v { font-size: 1.12rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fc-row .u { font-size: 0.8rem; opacity: 0.65; min-width: 2.4rem; }
+.fc-big-row { display: flex; align-items: baseline; gap: 0.6rem; }
+.fc-big { font-size: 3rem; font-weight: 600; color: #ff8c1a; line-height: 1; font-variant-numeric: tabular-nums; }
+.fc-strip { display: block; max-width: 100%; height: auto; margin-top: 0.4rem; }
+.fc-strip text { fill: currentColor; }
+.fc-tick { font-size: 10.5px; opacity: 0.65; }
+.fc-lab { font-size: 11px; opacity: 0.9; }
+.fc-gl { stroke: rgba(128,128,128,0.4); stroke-width: 1; }
+.fc-days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.fc-day .dn { font-size: 1.05rem; font-weight: 600; }
+.fc-day .dd { font-size: 0.8rem; color: #9c9c9c; }
+.fc-day .temps { font-size: 1.9rem; font-weight: 600; font-variant-numeric: tabular-nums; margin: 0.3rem 0 0.05rem; }
+.fc-day .temps span { font-size: 1.2rem; color: #9c9c9c; font-weight: 500; }
+.fc-day .sky { font-size: 0.9rem; opacity: 0.9; min-height: 2.4em; margin: 0.3rem 0; }
+.fc-kv { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.86rem; padding: 0.12rem 0; font-variant-numeric: tabular-nums; }
+.fc-kv > span:first-child { color: #9c9c9c; }
+.fc-ours { color: #ff8c1a; font-size: 0.75rem; }
+.fc-meter { height: 8px; border-radius: 4px; background: rgba(128,128,128,0.18); overflow: hidden; margin: 0.25rem 0 0.15rem; }
+.fc-meter i { display: block; height: 100%; border-radius: 4px; background: #338ced; }
+.fc-note { font-size: 0.78rem; color: #9c9c9c; margin: 0.5rem 0 1rem; line-height: 1.45; }
+.fc-ten-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 0.4rem; }
+.fc-ten-cell { text-align: center; padding: 0.3rem 0.2rem; border-radius: 6px; background: rgba(128,128,128,0.06); }
+.fc-ten-cell .dn { font-weight: 600; }
+.fc-ten-cell .dd { font-size: 0.75rem; color: #9c9c9c; }
+.fc-ten-cell .sky { min-height: 2.6em; margin: 0.2rem 0; opacity: 0.85; line-height: 1.25; }
+.fc-ten-cell .t { font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fc-ten-cell .t span { color: #9c9c9c; font-weight: 500; font-size: 0.9rem; }
+.fc-ten-cell .rbar { position: relative; height: 54px; width: 8px; margin: 0.4rem auto 0.2rem; border-radius: 3px; background: rgba(128,128,128,0.15);
+  border-bottom: 1px solid rgba(200,200,200,0.45); }
+.fc-ten-scale { font-size: 0.7rem; color: #9c9c9c; text-align: left; margin: -0.2rem 0 0.3rem; }
+.fc-ten-cell .rbar .range { position: absolute; left: 0; right: 0; background: rgba(51,140,237,0.55); border-radius: 3px; }
+.fc-ten-cell .rbar .mid { position: absolute; left: -4px; right: -4px; height: 2px; background: #eae8e2; }
+.fc-ten-cell .rv { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+table.fc-heat { width: 100%; border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; }
+table.fc-heat th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: #9c9c9c; font-weight: 600; padding: 0.2rem; }
+table.fc-heat th.src { text-align: left; }
+table.fc-heat td { text-align: center; padding: 0.4rem 0.3rem; border-radius: 4px; font-size: 0.92rem; }
+table.fc-heat td.src { text-align: left; font-size: 0.9rem; white-space: nowrap; }
+table.fc-heat tr.ours td { outline: 1.5px solid #ff8c1a; outline-offset: -1.5px; }
+.fc-h { font-size: 0.72rem; color: #c8c8c8; }
+.fc-badge { display: block; font-size: 0.66rem; line-height: 1; margin-top: 1px; opacity: 0.85; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.fc-bars { display: flex; flex-direction: column; gap: 0.3rem; }
+.fc-bar-row { display: grid; grid-template-columns: 12rem 1fr 11rem; gap: 0.7rem; align-items: center; font-size: 0.88rem; }
+.fc-bar-row .bl { text-align: right; }
+.fc-bar-row.fcst .bl { color: #ff8c1a; }
+.fc-bar-row .bt { position: relative; height: 15px; }
+.fc-bar-row .bt i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #4a74d0; }
+.fc-bar-row.fcst .bt i { background: repeating-linear-gradient(135deg, rgba(255,140,26,0.55) 0 4px, rgba(255,140,26,0.15) 4px 8px);
+  border: 1px solid #ff8c1a; box-sizing: border-box; }
+.fc-bar-row .bt em { position: absolute; top: 7px; height: 1px; background: #eae8e2; }
+.fc-bar-row .bv { font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) {
+  .fc-top { grid-template-columns: 1fr; }
+  .fc-days { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fc-ten-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+/* Hazardous weather banner: steady red, never flashing. */
+.fc-hazard { border: 1px solid #c8403a; background: rgba(200,64,58,0.16); border-radius: 10px; padding: 0.55rem 1rem 0.6rem;
+  margin: -0.2rem 0 0.8rem; }
+.fc-hazard-title { color: #ff6a5c; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.02em; }
+.fc-hazard ul { margin: 0.25rem 0 0; padding-left: 1.2rem; font-size: 0.92rem; line-height: 1.5; color: #f0dcd8; }

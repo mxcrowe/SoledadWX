@@ -231,3 +231,15 @@
   - **Two claims narrowed before the commit:** `latest()` holds one run within one source only, and coverage assumes intervals in a series don't overlap.
   - **Step 4 starts with three safeguards:** one common run per page, rejecting overlapping intervals, and quoting paths in SQLite URIs (a `#` breaks them).
   - **For Phase 3:** match targets by statistic and exact UTC bounds, never by cut alone. The selected capture IDs, body hashes, parser version, bounds and predictions are kept durably, outside `values.db`.
+
+## 2026-12-31 (afternoon) · Step 4: the page, and the first written forecast
+- **Safeguards first (Meridian 2076).** One common run per page: `common_run()` in Python and Rust, with `forecast_page` choosing it once on the server side. Overlapping intervals are refused, so their capture shows up as failing. SQLite paths are percent-encoded, with a test that uses a `#` folder.
+- **Written forecasts.** A writer drops JSON in `data/forecasts/<writer>/`. Collector breadboard-6 records each new file as source `<writer>`, product `written`, keeping malformed files with their rejection reason. Parser p3 makes them readable, with every call's exact UTC bounds.
+- **The page.** Two read commands (`forecast_page`, `forecast_trend`) and `wettest_days`, which uses the Records page's own basis. The briefing and sources tabs are built from the reviewed sketches; the timeline is next. Wind shows in knots, like every other page; the sketches had used mph.
+- **The first written forecast** (12:30, from run 120): New Year's Day 2.7 in (1.8–3.8), tonight's low 58 °F (56–60), Friday's peak gust 40 mph / 35 kt (30–50 mph), today 0.35 in, Saturday 0.7 in. NWS had a High Risk of flash flooding from the coast to the mountains, Friday 4 am to Saturday 4 am.
+- **Reviews, all folded in:**
+  - **Lucida (2079, 2081):** 13 plumbing and claim points, including the `.tmp`-then-rename rule, a same-second tie, the call allowlist, partial highs, and today being left out of the wettest days.
+  - **Volta (2083):** the banner names what it ranks; chance is NWS's own period; the cards say "ours" or "middle".
+  - **Michael:** redrew the banner as a four-line headline.
+  - **Kestrel (2087):** bold lead-ins, the agreement panel moved to the right column, a scale on the ten-day strip, and orange kept for "ours". The palette validator also caught the two ECMWF blues.
+- **My forecast was revised three times on its first afternoon,** each revision correcting the one before: 2.7 in ranks fifth, not sixth; 2.8 ties for third; the inflated 46 kt record; gusts converted twice. All four versions are in the record. Lesson: check every rank and unit against the Archive before writing, and give each file a name with seconds in it.

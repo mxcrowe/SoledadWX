@@ -1,0 +1,61 @@
+"""A snapshot of the forecast page's data, for the dev harness (soledadwx-ui/forecast.html).
+
+    python -I Dashboard/Forecast/collector/dev_snapshot.py
+
+Reads values.db (read-only) the way the app's forecast.rs does, and the Archive's
+wettest days the way db.rs does, and writes soledadwx-ui/dev/forecast-snapshot.json
+(git-ignored). Dev only: the app never uses it.
+"""
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import collect  # noqa: E402
+import parse    # noqa: E402
+
+ROOT = HERE.parents[2]
+OUT = ROOT / "soledadwx-ui" / "dev" / "forecast-snapshot.json"
+
+
+def rows(conn, sql, args=()):
+    cur = conn.execute(sql, args)
+    names = [d[0] for d in cur.description]
+    return [dict(zip(names, r)) for r in cur.fetchall()]
+
+
+def main():
+    v = sqlite3.connect(collect.sqlite_uri(parse.VALUES_DB, "ro"), uri=True)
+    run = parse.common_run(v)
+    newest = v.execute("select max(run_id) from parsed where source in ('nws','open-meteo')").fetchone()[0]
+    received = v.execute("select max(received_utc) from parsed where run_id = ? and ok = 1 and source in ('nws','open-meteo')",
+                         (run,)).fetchone()[0]
+    aggs = rows(v, """select source, model, cut, target_date, statistic, value, unit, hours_covered, hours_full
+                      from aggregates where run_id = ?""", (run,))
+    periods = rows(v, """select name, start_utc, end_utc, is_daytime, temperature, pop, wind_speed, wind_direction,
+                         short_forecast, detailed_forecast from periods where run_id = ? and product = 'forecast'
+                         order by start_utc""", (run,))
+    for p in periods:
+        p["is_daytime"] = bool(p["is_daytime"])
+    alerts = rows(v, "select event, headline, severity, onset, ends from alerts where run_id = ?", (run,))
+    written = rows(v, """select capture_id, writer, model, based_on_run, written_at_utc, received_utc, summary, text, notes
+                         from written w where capture_id = (select capture_id from written x where x.writer = w.writer
+                                                             order by received_utc desc, capture_id desc limit 1)""")
+    for w in written:
+        w["calls"] = rows(v, """select variable, start_utc, end_utc, point, low, high, unit from written_calls
+                                where capture_id = ? order by n""", (w.pop("capture_id"),))
+    a = sqlite3.connect(collect.sqlite_uri(ROOT / "data" / "soledadwx.db", "ro"), uri=True)
+    wettest = rows(a, """select r.qc_max as value, r.day_local as day from daily_rollups r join metrics m on m.id = r.metric_id
+                         where m.name = 'dailyrainin' and r.qc_max is not null and r.day_local < date('now','localtime') order by r.qc_max desc, r.day_local limit 8""")
+    OUT.parent.mkdir(exist_ok=True)
+    OUT.write_text(json.dumps({"forecast_page": {"run_id": run, "received_utc": received, "newest_run_id": newest,
+                                                  "aggregates": aggs, "periods": periods, "alerts": alerts,
+                                                  "written": written},
+                               "wettest_days": wettest}), encoding="utf-8")
+    print(f"run {run}: {len(aggs)} aggregates, {len(periods)} periods, {len(written)} written -> {OUT}")
+
+
+if __name__ == "__main__":
+    main()

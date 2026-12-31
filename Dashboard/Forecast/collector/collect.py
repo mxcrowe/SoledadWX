@@ -49,7 +49,9 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 LAT, LON = 32.8192, -117.2406
@@ -57,7 +59,7 @@ LAT, LON = 32.8192, -117.2406
 STORE_DIR = Path(os.environ.get("SOLEDADWX_FORECAST_DIR")
                  or Path(__file__).resolve().parents[3] / "data" / "forecasts")
 STORE = STORE_DIR / "forecasts.db"
-COLLECTOR_VERSION = "breadboard-5"
+COLLECTOR_VERSION = "breadboard-6"
 SLOT = 3600                 # one capture per product per hour
 MAX_GAP_SLOTS = 24 * 60     # record at most 60 days of missed slots per run; older ones are named in the run note
 POINTS_MAX_AGE = 86400      # NWS: Cache-Control max-age on /points
@@ -108,6 +110,12 @@ create table captures (
 """
 
 
+def sqlite_uri(path: Path, mode: str) -> str:
+    """An SQLite URI for `path`, percent-encoded, so a '#' or '?' in a folder name can't
+    cut the path short (Meridian 2076 hit this with a '#' in a scratch path)."""
+    return f"file:{urllib.parse.quote(Path(path).as_posix(), safe='/:')}?mode={mode}"
+
+
 def now() -> int:
     return int(time.time())
 
@@ -127,7 +135,7 @@ def open_store() -> sqlite3.Connection:
     if not STORE.is_file():
         sys.exit(f"forecasts store missing: {STORE}\n"
                  "Refusing to create it here. Run `collect.py init` once to create it.")
-    conn = sqlite3.connect(f"file:{STORE.as_posix()}?mode=rw", uri=True, timeout=30)
+    conn = sqlite3.connect(sqlite_uri(STORE, "rw"), uri=True, timeout=30)
     conn.execute("pragma foreign_keys = on")
     migrate(conn)
     return conn
@@ -159,7 +167,7 @@ def cmd_init(contact: str) -> None:
         sys.exit(f"store already exists: {STORE}")
     STORE_DIR.mkdir(parents=True, exist_ok=False)
     lock_down(STORE_DIR)
-    conn = sqlite3.connect(f"file:{STORE.as_posix()}?mode=rwc", uri=True)
+    conn = sqlite3.connect(sqlite_uri(STORE, "rwc"), uri=True)
     conn.executescript(SCHEMA)
     conn.execute("pragma journal_mode = wal")
     conn.executemany("insert into meta values (?, ?)", [
@@ -278,6 +286,124 @@ ALL_PRODUCTS = [("nws", p) for p in ("forecast", "forecast_hourly", "gridpoint",
              + [("open-meteo", "models")]
 
 
+# ---------------------------------------------------------------- written forecasts (Phase 2b §3.4)
+# Writers drop one JSON file per forecast in their own folder beside the store, writing it
+# as name.json.tmp and renaming it to name.json when done (atomic on one volume), so a half
+# file is never read; the 10-second settle rule is a second net (Lucida 2079). Each new
+# file is recorded here as source <writer>, product 'written', with its receipt time:
+# the permanent record, and first availability to the page. The file is data, never
+# instructions: it is shape-checked, stored, and shown as plain text.
+
+WRITERS = ("fathom", "arthur")
+WRITTEN_MAX_BYTES = 256 * 1024
+WRITTEN_SETTLE_S = 10        # a file younger than this may still be being written
+CALL_KEYS = ("variable", "period_start_utc", "period_end_utc", "point", "unit")
+# The variables and units the page knows how to show (Lucida 2079). A new one is added here and on the page together.
+CALL_UNITS = {"rain": {"in", "mm"}, "temp_max": {"°F", "°C"}, "temp_min": {"°F", "°C"}, "gust_max": {"mph", "kt"}}
+
+
+def check_written(writer: str, body: bytes) -> str | None:
+    """None if the file has the agreed shape, else why not."""
+    try:
+        d = json.loads(body)
+    except ValueError as e:
+        return f"not JSON: {e}"
+    if not isinstance(d, dict):
+        return "not a JSON object"
+    for k in ("run_id", "written_at", "writer", "summary", "text", "calls"):
+        if k not in d:
+            return f"missing {k}"
+    if d["writer"] != writer:
+        return f"writer {d['writer']!r} in the {writer} folder"
+    for k in ("summary", "text"):
+        if not isinstance(d[k], str):
+            return f"{k} is not text"
+    try:
+        datetime.fromisoformat(str(d["written_at"]).replace("Z", "+00:00")).utcoffset().total_seconds()
+    except (ValueError, AttributeError):
+        return "written_at needs a time with an offset"
+    if not isinstance(d["calls"], list):
+        return "calls is not a list"
+    for i, c in enumerate(d["calls"]):
+        if not isinstance(c, dict) or any(k not in c for k in CALL_KEYS):
+            return f"call {i} lacks one of {', '.join(CALL_KEYS)}"
+        for k in ("point", "low", "high"):
+            if c.get(k) is not None and not isinstance(c[k], (int, float)):
+                return f"call {i}: {k} is not a number"
+        if c["variable"] not in CALL_UNITS:
+            return f"call {i}: variable {c['variable']!r} is not one of {', '.join(CALL_UNITS)}"
+        if c["unit"] not in CALL_UNITS[c["variable"]]:
+            return f"call {i}: unit {c['unit']!r} for {c['variable']} is not one of {', '.join(sorted(CALL_UNITS[c['variable']]))}"
+        bounds = []
+        for k in ("period_start_utc", "period_end_utc"):
+            try:
+                t = datetime.fromisoformat(str(c[k]).replace("Z", "+00:00"))
+            except ValueError:
+                return f"call {i}: {k} is not a time"
+            if t.utcoffset() is None:
+                return f"call {i}: {k} has no offset"
+            bounds.append(t)
+        if bounds[1] <= bounds[0]:
+            return f"call {i}: the period ends before it starts"
+    return None
+
+
+def capture_written(conn: sqlite3.Connection, run_id: int) -> list[str]:
+    """Record every new written forecast. A file seen before (same bytes) is skipped."""
+    lines = []
+    for writer in WRITERS:
+        folder = STORE_DIR / writer
+        if not folder.is_dir():
+            continue
+        for f in sorted(folder.glob("*.json")):
+            try:
+                st = f.stat()
+                if time.time() - st.st_mtime < WRITTEN_SETTLE_S:
+                    continue                                    # next run will see it whole
+                if st.st_size > WRITTEN_MAX_BYTES:
+                    lines.append(f"{writer}/{f.name}: skipped, {st.st_size:,} bytes is over the limit")
+                    continue
+                body = f.read_bytes()
+            except OSError as e:
+                lines.append(f"{writer}/{f.name}: unreadable ({type(e).__name__})")
+                continue
+            sha = hashlib.sha256(body).hexdigest()
+            if conn.execute("select 1 from captures where source = ? and product = 'written' and body_sha256 = ?",
+                            (writer, sha)).fetchone():
+                continue
+            why = check_written(writer, body)
+            store_body(conn, body)                              # kept either way: the record is whole
+            received = now()
+            slot = received                                     # written captures are not hourly: slot = receipt second
+            while conn.execute("select 1 from captures where slot_utc = ? and source = ? and product = 'written'",
+                               (slot, writer)).fetchone():
+                slot += 1
+            issued = None if why else str(json.loads(body)["written_at"])
+            conn.execute(
+                "insert into captures (run_id, slot_utc, source, product, api, url, requested_utc, received_utc,"
+                " ok, gap_reason, issued, issued_kind, body_sha256) values (?,?,?,'written','file',?,?,?,?,?,?,?,?)",
+                (run_id, slot, writer, f.name, received, received, 0 if why else 1,
+                 f"rejected: {why}" if why else None, issued, "source" if issued else "not stated", sha))
+            conn.commit()
+            lines.append(f"{writer}/written: " + (f"REJECTED {f.name}: {why}" if why else f"ok {f.name}"))
+    return lines
+
+
+def cmd_capture_written() -> None:
+    """Record new written forecasts now, without waiting for the hourly run, then parse."""
+    conn = open_store()
+    t = now()
+    run_id = conn.execute("insert into runs (started_utc, version, note) values (?, ?, 'written only')",
+                          (t, COLLECTOR_VERSION)).lastrowid
+    conn.commit()
+    lines = capture_written(conn, run_id) or ["no new written forecasts"]
+    conn.execute("update runs set finished_utc = ? where id = ?", (now(), run_id))
+    conn.commit()
+    conn.close()
+    print("\n".join(lines))
+    print(parse_after())
+
+
 # ---------------------------------------------------------------- collect
 
 def record_gaps(conn: sqlite3.Connection, run_id: int, slot: int) -> tuple[int, str | None]:
@@ -364,6 +490,7 @@ def cmd_collect() -> None:
         lines.append(capture(conn, run_id, slot, "nws", product, api, url, ua, "application/geo+json"))
     lines.append(capture(conn, run_id, slot, "open-meteo", "models", "open-meteo/v1/forecast",
                          OM_URL, om_ua, "application/json"))
+    lines += capture_written(conn, run_id)
     note = "; ".join(n for n in (gap_note, points_note) if n) or None
     lines += [f"note: {note}"] if note else []
     conn.execute("update runs set finished_utc = ?, gap_slots = ?, note = ? where id = ?",
@@ -423,9 +550,10 @@ def main() -> None:
     sub.add_parser("collect")
     sub.add_parser("status")
     sub.add_parser("parse")
+    sub.add_parser("capture-written")
     a = ap.parse_args()
     {"init": lambda: cmd_init(a.contact), "collect": cmd_collect, "status": cmd_status,
-     "parse": lambda: print(parse_after())}[a.cmd]()
+     "parse": lambda: print(parse_after()), "capture-written": cmd_capture_written}[a.cmd]()
 
 
 if __name__ == "__main__":
