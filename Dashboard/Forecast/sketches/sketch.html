@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SoledadWX · Forecast page sketches</title>
+<script src="data.js"></script>
+<style>
+:root { --bg:#121212; --panel:rgba(128,128,128,0.10); --line:rgba(128,128,128,0.25);
+  --text:#eae8e2; --text2:#9c9c9c; --accent:cornflowerblue; --ours:#ff8c1a;
+  --ecmwf:#338ced; --gfs:#00a888; --nbm:#d28e05; --rrfs:#e24d8b; --hrrr:#9887ef; --rain:#338ced; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI",system-ui,sans-serif; font-size:14px; }
+.shell { display:flex; min-height:100vh; }
+.sidebar { width:210px; flex-shrink:0; background:rgba(0,0,0,0.28); border-right:1px solid rgba(255,255,255,0.06); padding:1.1rem 0.7rem; }
+.brand { font-size:1.5rem; font-weight:700; font-style:italic; padding:0.2rem 0.6rem 1.2rem; }
+.nav-item { display:flex; gap:0.7rem; padding:0.55rem 0.8rem; border-radius:8px; opacity:0.78; font-size:1rem; }
+.nav-item.active { background:rgba(255,255,255,0.10); opacity:1; font-weight:600; }
+.nav-glyph { width:1.3rem; text-align:center; }
+.content { flex:1; min-width:0; padding:1.2rem 1.4rem; }
+.c-header { display:flex; justify-content:space-between; align-items:flex-start; gap:1.5rem; padding:0.6rem 1rem; border-radius:10px; background:var(--panel); margin-bottom:0.8rem; }
+.c-header h2 { margin:0; font-size:1.6rem; color:var(--accent); }
+.sub { font-size:0.85rem; opacity:0.8; margin-top:0.15rem; }
+.clock { text-align:right; font-size:0.85rem; }
+.clock .t { font-size:1.5rem; color:var(--ours); font-variant-numeric:tabular-nums; }
+.tabs { display:flex; gap:0.5rem; justify-content:center; margin:0.2rem 0 0.9rem; }
+.tab { padding:0.4rem 1.2rem; border-radius:8px; border:1px solid rgba(128,128,128,0.35); background:transparent; color:inherit; cursor:pointer; font-size:0.95rem; }
+.tab.active { background:rgba(100,148,237,0.25); border-color:cornflowerblue; }
+.view { display:none; } body[data-view="A"] #A, body[data-view="B"] #B, body[data-view="C"] #C { display:block; }
+.panel { background:var(--panel); border-radius:10px; padding:0.7rem 1rem 0.9rem; }
+.panel h3 { margin:0 0 0.55rem; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.08em; opacity:0.7; border-bottom:1px solid var(--line); padding-bottom:0.3rem; font-weight:600; }
+.grid { display:grid; gap:1rem; }
+.headline { font-size:1.55rem; font-weight:600; margin:0.1rem 0 0.5rem; line-height:1.25; }
+.prose { font-size:1rem; line-height:1.55; color:#d8d6d0; margin:0 0 0.5rem; }
+.byline { font-size:0.78rem; color:var(--text2); }
+.chips { display:flex; gap:0.5rem; flex-wrap:wrap; margin:0.6rem 0 0.2rem; }
+.chip { font-size:0.82rem; padding:0.25rem 0.65rem; border-radius:999px; border:1px solid rgba(128,128,128,0.4); }
+.chip b { color:var(--text); font-weight:600; }
+.chip::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:#e07a6a; margin-right:7px; vertical-align:1px; }
+.row { display:flex; align-items:baseline; gap:0.5rem; padding:0.16rem 0; }
+.row .l { flex:1; opacity:0.75; font-size:0.9rem; }
+.row .v { font-size:1.12rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.row .u { font-size:0.8rem; opacity:0.65; min-width:2.4rem; }
+.conf { display:grid; grid-template-columns:7.5rem 4.6rem 1fr; gap:0.35rem 0.6rem; font-size:0.88rem; align-items:baseline; }
+.conf .lvl { font-weight:600; }
+.why { color:var(--text2); font-size:0.82rem; }
+.days { display:grid; grid-template-columns:repeat(4,1fr); gap:1rem; }
+.day .dn { font-size:1.05rem; font-weight:600; }
+.day .dd { font-size:0.8rem; color:var(--text2); }
+.day .temps { font-size:1.9rem; font-weight:600; font-variant-numeric:tabular-nums; margin:0.3rem 0 0.1rem; }
+.day .temps span { font-size:1.2rem; color:var(--text2); font-weight:500; }
+.day .sky { font-size:0.88rem; opacity:0.85; min-height:2.4em; }
+.meter { height:8px; border-radius:4px; background:rgba(128,128,128,0.18); overflow:hidden; margin:0.25rem 0 0.15rem; }
+.meter i { display:block; height:100%; border-radius:4px; background:var(--rain); }
+.kv { display:flex; justify-content:space-between; font-size:0.86rem; padding:0.12rem 0; font-variant-numeric:tabular-nums; }
+.kv span:first-child { color:var(--text2); }
+table.heat { width:100%; border-collapse:separate; border-spacing:2px; font-variant-numeric:tabular-nums; }
+table.heat th { font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--text2); font-weight:600; text-align:center; padding:0.2rem; }
+table.heat th.src { text-align:left; }
+table.heat td { text-align:center; padding:0.42rem 0.3rem; border-radius:4px; font-size:0.92rem; }
+table.heat td.src { text-align:left; background:none; font-size:0.9rem; }
+.sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:baseline; }
+tr.ours td { outline:1.5px solid var(--ours); outline-offset:-1.5px; }
+.note { font-size:0.78rem; color:var(--text2); margin-top:0.5rem; line-height:1.45; }
+.legend { display:flex; gap:0.4rem 1rem; flex-wrap:wrap; font-size:0.8rem; margin:0 0 0.4rem; }
+.legend i { display:inline-block; width:14px; height:3px; border-radius:2px; margin-right:5px; vertical-align:middle; }
+svg text { fill:currentColor; }
+.tick { font-size:11px; opacity:0.65; }
+.gl { stroke:var(--line); stroke-width:1; }
+.tip { position:fixed; pointer-events:none; background:#202020; border:1px solid rgba(255,255,255,0.15); border-radius:8px; padding:0.45rem 0.6rem; font-size:0.8rem; font-variant-numeric:tabular-nums; display:none; z-index:9; min-width:150px; }
+.tip .tt { font-weight:600; margin-bottom:0.2rem; }
+.tip div.r { display:flex; justify-content:space-between; gap:0.8rem; }
+ul.tight { margin:0.2rem 0 0; padding-left:1.1rem; line-height:1.5; font-size:0.9rem; color:#d8d6d0; }
+ul.tight li { margin-bottom:0.3rem; }
+.dayrow { display:grid; grid-template-columns:6.5rem 9rem 1fr 7.5rem 4.5rem; gap:0.8rem; align-items:center; padding:0.55rem 0; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
+.dayrow:last-child { border-bottom:none; }
+.big { font-size:3.6rem; font-weight:600; color:var(--ours); line-height:1; font-variant-numeric:tabular-nums; }
+.sketchmark { font-size:0.75rem; color:var(--text2); text-align:center; margin-top:1rem; }
+</style>
+</head>
+<body data-view="A">
+<div class="shell">
+  <nav class="sidebar">
+    <div class="brand">SoledadWX</div>
+    <div class="nav-item"><span class="nav-glyph">◉</span>Console</div>
+    <div class="nav-item"><span class="nav-glyph">∿</span>Charts</div>
+    <div class="nav-item"><span class="nav-glyph">◷</span>Barograph</div>
+    <div class="nav-item active"><span class="nav-glyph">☂</span>Forecast</div>
+    <div class="nav-item"><span class="nav-glyph">▤</span>Records</div>
+    <div class="nav-item"><span class="nav-glyph">⇅</span>Extremes</div>
+  </nav>
+  <main class="content">
+    <div class="c-header">
+      <div><h2>Forecast · Mount Soledad</h2>
+        <div class="sub">For the station on the hill: 32.84° N, 117.25° W · five models and NWS, beside our own station</div></div>
+      <div class="clock"><div class="t" id="clk"></div><div id="recv"></div></div>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-v="A">A · The briefing</button>
+      <button class="tab" data-v="B">B · The timeline</button>
+      <button class="tab" data-v="C">C · Tonight and the days</button>
+    </div>
+
+    <!-- ===================== A ===================== -->
+    <section class="view" id="A">
+      <div class="grid" style="grid-template-columns:2fr 1fr; margin-bottom:1rem">
+        <div class="panel">
+          <h3>Our forecast · draft</h3>
+          <div class="headline">A wet start to 2027: an atmospheric river brings 2 to 3 inches on New Year's Day</div>
+          <p class="prose" id="A-prose"></p>
+          <div class="chips"><span style="font-size:0.78rem; color:var(--text2); align-self:center">Our summary of the NWS discussion:</span>
+            <span class="chip">Heavy rain · <b>Thu night to Sat morning</b></span>
+            <span class="chip">Gusts · <b id="A-gchip"></b> Friday</span>
+            <span class="chip">Thunderstorms · <b>possible Friday</b></span>
+            <span class="chip">High surf · <b>beaches, into the weekend</b></span>
+          </div>
+          <h3 style="margin-top:1rem">Where the forecasts agree</h3><div class="conf" id="A-conf"></div>
+          <div class="byline" style="margin-top:0.8rem">Written by Fathom from five models, NWS and the station. Rain and wind are raw model numbers for our area; only the night low has a local correction (Phase 0) · sources received <span class="rt"></span></div>
+        </div>
+        <div class="grid" style="gap:1rem">
+          <div class="panel"><h3>On the hill now</h3><div id="A-now"></div></div>
+          <div class="panel"><h3>Tonight's low · 6 pm to 6 am</h3>
+            <div style="display:flex; align-items:baseline; gap:0.6rem"><div class="big" style="font-size:2.4rem" id="A-low"></div><div style="color:var(--text2)">°F on the hill · placeholder</div></div>
+            <svg id="A-line"></svg></div>
+        </div>
+      </div>
+      <div class="days" id="A-days"></div>
+      <div class="note" style="margin:0.4rem 0 1rem">In brackets: the range across sources, not a confidence interval. A day low is the lowest of the calendar day; tonight's low runs 6 pm to 6 am. Sky and chance come from NWS; rain and gusts are raw model numbers for our area; temperatures are ours, a placeholder for now.</div>
+      <div class="panel">
+        <h3>Rain by day: what each source says</h3>
+        <table class="heat" id="A-heat"></table>
+        <div class="note" id="A-heatnote"></div>
+      </div>
+    </section>
+
+    <!-- ===================== B ===================== -->
+    <section class="view" id="B">
+      <div class="grid" style="grid-template-columns:1fr 330px">
+        <div class="panel">
+          <h3>Temperature · the last day and a half on the hill, then the next three days</h3>
+          <div class="legend" id="B-legend"></div>
+          <svg id="B-temp"></svg>
+          <h3 style="margin-top:0.6rem">Rain from now on, adding up · inches</h3>
+          <svg id="B-rain"></svg>
+          <h3 style="margin-top:0.6rem">Strongest gusts, mph · measured, then forecast</h3>
+          <svg id="B-gust"></svg>
+        </div>
+        <div class="grid" style="gap:1rem; align-content:start">
+          <div class="panel"><h3>Our forecast · draft</h3>
+            <div class="headline" style="font-size:1.2rem" id="B-head"></div>
+            <p class="prose" style="font-size:0.92rem" id="B-prose"></p>
+            <div class="byline">Fathom · sources received <span class="rt"></span></div></div>
+          <div class="panel"><h3>From the NWS forecasters</h3>
+            <ul class="tight">
+              <li>An atmospheric river strengthens slowly through Thursday, then sharply late Thursday night and Friday.</li>
+              <li>Widespread heavy rain Thursday into Saturday morning; thunderstorms most likely Friday.</li>
+              <li>Gusty south to southwest winds, 30–50 mph near the coast and up to 60–65; with soaked ground, damage is possible.</li>
+            </ul>
+            <div class="note">Summarised from the Area Forecast Discussion.</div></div>
+          <div class="panel"><h3>Where the sources disagree</h3>
+            <ul class="tight" id="B-dis"></ul></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== C ===================== -->
+    <section class="view" id="C">
+      <div class="grid" style="grid-template-columns:360px 1fr; margin-bottom:1rem">
+        <div class="panel">
+          <h3>Tonight's low · <span id="C-night"></span></h3>
+          <div style="display:flex; align-items:baseline; gap:0.8rem; margin:0.3rem 0 0.2rem">
+            <div class="big" id="C-low"></div><div style="font-size:1rem; color:var(--text2)">°F on the hill · placeholder</div></div>
+          <svg id="C-line" style="margin-top:0.3rem"></svg>
+          <div class="note">Each dot is one source's low for tonight, 6 pm to 6 am. Ours is a placeholder: the middle of the models plus up to 2 °F in the small hours. Phase 0 found most models run 3½–4¼ °F colder than the hill on winter nights, but GFS runs about 2 °F warm, which is one reason it sits above ours. On wet, windy nights like tonight the cold miss is likely smaller.</div>
+        </div>
+        <div class="panel">
+          <h3>The next four days</h3>
+          <div class="dayrow" style="padding-top:0; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--text2)">
+            <div>Day</div><div>Sky</div><div>Day low to high, °F</div><div>Rain</div><div>Peak gust</div></div>
+          <div id="C-days"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>The storm in context: the wettest days in 17 years on the hill</h3>
+        <svg id="C-rank"></svg>
+        <div class="note">From the Archive, 2009 to now. Solid bars are measured. The hatched orange bar is Friday's forecast: the middle of the four models that reach it, with the bracket showing the range across them.</div>
+      </div>
+    </section>
+
+    <div class="sketchmark">Sketch, 30 Dec 2026. Real forecasts and station data, captured <span class="rt"></span>. The orange "ours" values are illustrative (the middle of the models, plus a night correction), not yet a SoledadWX forecast.</div>
+  </main>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const TZ = 'America/Los_Angeles';
+const MODELS = [['ECMWF','--ecmwf'],['GFS','--gfs'],['NBM','--nbm'],['RRFS','--rrfs'],['HRRR','--hrrr']];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const col = Object.fromEntries(MODELS.map(([k,v]) => [k, css(v)]));
+const OURS = css('--ours');
+const dayKey = d => d.toLocaleDateString('en-CA', {timeZone:TZ});
+const hourOf = d => +d.toLocaleString('en-US', {timeZone:TZ, hour:'numeric', hour12:false}) % 24;
+const fmtT = d => d.toLocaleString('en-US', {timeZone:TZ, weekday:'short', hour:'numeric'});
+const med = a => { a = a.filter(x => x != null).sort((x,y) => x-y); if (!a.length) return null; const m = a.length>>1; return a.length%2 ? a[m] : (a[m-1]+a[m])/2; };
+const f1 = x => x == null ? '—' : x.toFixed(1), f0 = x => x == null ? '—' : Math.round(x), f2 = x => x == null ? '—' : x.toFixed(2);
+
+// ---- data prep ----
+const T = D.time.map(s => new Date(Date.parse(s + 'Z')));
+const M = {};
+for (const [k] of MODELS) {
+  const m = D.models[k];
+  M[k] = { t: m.temperature_2m.map(c => c == null ? null : c*9/5+32),
+           p: m.precipitation.map(x => x == null ? null : x/25.4),
+           g: m.wind_gusts_10m.map(x => x == null ? null : x/1.609),
+           cc: m.cloud_cover };
+}
+const obsT = D.station.tempf.map(([s,v]) => [new Date(s), v]);
+const now = obsT[obsT.length-1][0];
+const nowV = obsT[obsT.length-1][1];
+const lastOf = k => { const a = D.station[k]; return a.length ? a[a.length-1][1] : null; };
+// "ours", illustrative: median of models + a night correction ramp (+2 °F at the heart of the night)
+const nightAdd = h => { const d = Math.min(Math.abs(h-2), 24-Math.abs(h-2)); return d >= 6 ? 0 : 2*Math.cos(d/6*Math.PI/2); };
+const ours = T.map((t,i) => { const m = med(MODELS.map(([k]) => M[k].t[i])); return m == null ? null : m + nightAdd(hourOf(t)); });
+const fut = i => T[i] >= now;
+
+// Days come from the data: the first four local days from now (Lucida 2004, point 5).
+const DAYS = [...new Set(T.filter(t => t >= now).map(dayKey))].slice(0, 4);
+const day = {};
+for (const dk of DAYS) {
+  const idx = T.map((t,i) => i).filter(i => dayKey(T[i]) === dk);
+  const per = {};
+  for (const [k] of MODELS) {
+    const ok = idx.filter(i => M[k].t[i] != null);
+    // Open-Meteo precipitation is the hour ENDING at its timestamp, so the value at 00:00 belongs to the day before (Lucida 2004, point 4).
+    const okP = T.map((t,i) => i).filter(i => dayKey(new Date(T[i] - 3600e3)) === dk && M[k].p[i] != null);
+    per[k] = okP.length ? { rain: okP.reduce((s,i) => s + M[k].p[i], 0), hrs: okP.length,
+      hi: ok.length ? Math.max(...ok.map(i => M[k].t[i])) : null, lo: ok.length ? Math.min(...ok.map(i => M[k].t[i])) : null,
+      gust: ok.length ? Math.max(...ok.map(i => M[k].g[i]||0)) : null } : null;
+  }
+  const oursV = idx.filter(i => fut(i) && ours[i] != null).map(i => ours[i]);
+  const obsV = obsT.filter(([t]) => dayKey(t) === dk).map(([,v]) => v);
+  const all = oursV.concat(obsV);
+  // A day value compares like with like: full 24-hour days only, unless no source has one (then it is partial, and says so).
+  const got = MODELS.map(([k]) => per[k]).filter(Boolean), full = got.filter(x => x.hrs === 24);
+  const hrs = Math.max(...got.map(x => x.hrs));
+  const live = full.length ? full : got.filter(x => x.hrs === hrs);  // a partial day compares only sources with the same hours (Meridian 2016)
+  const endsAt = new Date(+T[T.length-1]).toLocaleTimeString('en-US', {timeZone:TZ, hour:'numeric'}).toLowerCase().replace(' ', ' ');
+  day[dk] = { per, partial: !full.length, hrs, endsAt, hi: Math.max(...all), lo: Math.min(...all),
+    rain: med(live.map(x => x.rain)), rainLo: Math.min(...live.map(x => x.rain)), rainHi: Math.max(...live.map(x => x.rain)),
+    gust: med(live.map(x => x.gust)), gustLo: Math.min(...live.map(x => x.gust)), gustHi: Math.max(...live.map(x => x.gust)), nws: D.nwsGridRain[dk], n: live.length };
+}
+// Today: measured so far, plus forecast for the rest of the day (Volta 2017, point 5).
+{ const dk = dayKey(now), d = day[dk], soFar = lastOf('dailyrainin') || 0;
+  const rest = MODELS.filter(([k]) => d.per[k] && d.per[k].hrs === 24).map(([k]) => T.map((t,i) => i).filter(i => dayKey(new Date(T[i] - 3600e3)) === dk && T[i] > now).reduce((s,i) => s + (M[k].p[i] || 0), 0));
+  Object.assign(d, { soFar, rest: med(rest), rain: soFar + med(rest), rainLo: soFar + Math.min(...rest), rainHi: soFar + Math.max(...rest) }); }
+const sentence = s => s ? s.charAt(0) + s.slice(1).toLowerCase() : '';
+// Hairline instrument glyphs (Kestrel 1995): monochrome, one quiet accent for lightning.
+const glyph = s => { const g = 'stroke="rgba(234,232,226,0.78)" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+  const cloud = `<path d="M6 14.5h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6 1.2A3 3 0 0 0 6 14.5z" ${g}/>`;
+  let x = cloud;
+  if (/thunder/i.test(s)) x += `<path d="M11 15.5l-2 3.2h3l-1.8 3.3" stroke="#d9c27a" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  else if (/rain|shower/i.test(s)) x += `<path d="M8 17l-1 2.5M12 17l-1 2.5M16 17l-1 2.5" ${g}/>`;
+  else if (/sun|clear/i.test(s)) x = `<circle cx="12" cy="12" r="4" ${g}/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" ${g}/>`;
+  return `<svg width="20" height="20" viewBox="0 0 24 24" style="vertical-align:-4px; margin-right:6px">${x}</svg>`; };
+const nwsDay = dk => D.nws.find(p => p.isDaytime && dayKey(new Date(p.startTime)) === dk) || D.nws.find(p => dayKey(new Date(p.startTime)) === dk);
+const nwsPop = dk => Math.max(...D.nws.filter(p => dayKey(new Date(p.startTime)) === dk).map(p => p.pop || 0));
+const label = dk => new Date(dk + 'T12:00').toLocaleDateString('en-US', {weekday:'long'});
+const labelD = dk => new Date(dk + 'T12:00').toLocaleDateString('en-US', {day:'numeric', month:'short'});
+const nameOf = dk => dk === '2027-01-01' ? "New Year's Day" : dk === DAYS[0] ? 'Today' : label(dk);
+
+document.getElementById('clk').textContent = now.toLocaleTimeString('en-US', {timeZone:TZ, hour:'numeric', minute:'2-digit'});
+document.getElementById('recv').textContent = `last station reading, ${now.toLocaleDateString('en-US', {timeZone:TZ, weekday:'short', day:'numeric', month:'short'})} · forecasts received ${D.received}`;
+document.querySelectorAll('.rt').forEach(e => e.textContent = D.received);
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => { document.body.dataset.view = b.dataset.v; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b)); history.replaceState(null, '', '#' + b.dataset.v); });
+if (location.hash) { const b = document.querySelector(`.tab[data-v="${location.hash.slice(1)}"]`); if (b) b.click(); }
+
+const F = day['2027-01-01'], TH = day['2026-12-31'], W = day['2026-12-30'], S = day['2027-01-02'];
+const prose = `Showers come and go today: the models add about ${f2(W.rest)} in to the ${f2(W.soFar)} already in the gauge. Thursday turns steadily wetter, with ${f1(TH.rainLo)}–${f1(TH.rainHi)} inches by midnight. The main push arrives late Thursday night: the ${['no','one','two','three','four','five'][F.n]} full-day models put ${f1(F.rainLo)}–${f1(F.rainHi)} inches over our area on New Year's Day, with thunderstorms possible and south to southwest gusts peaking at ${f0(F.gustLo)}–${f0(F.gustHi)} mph. NWS expects the heavy rain to ease on Saturday morning; the model data ends at ${S.endsAt} Saturday. Highs stay in the low 60s all week.`;
+document.getElementById('A-prose').textContent = prose;
+document.getElementById('A-gchip').textContent = `${f0(F.gustLo)}–${f0(F.gustHi)} mph`;
+document.getElementById('B-prose').textContent = prose;
+document.getElementById('B-head').textContent = `2 to 3 inches on New Year's Day, peak gusts ${f0(F.gustLo)}–${f0(F.gustHi)} mph`;
+
+// ---- A: now + confidence ----
+document.getElementById('A-now').innerHTML = [
+  ['Temperature', f1(nowV), '°F'], ['Rain today', f2(lastOf('dailyrainin')), 'in'], ['Humidity', f0(lastOf('humidity')), '%'],
+  ['Pressure', f2(lastOf('baromrelin')), 'inHg'], ['Strongest gust, last hour', f0(Math.max(...D.station.windgustmph.filter(([s]) => now - new Date(s) <= 3600e3).map(([,v]) => v))), 'mph']
+].map(([l,v,u]) => `<div class="row"><span class="l">${l}</span><span class="v">${v}</span><span class="u">${u}</span></div>`).join('');
+document.getElementById('A-conf').innerHTML = [
+  ['Rain on Friday', 'Agree', `all ${F.n} full-day models show rain; NWS ${D.nws.find(p => p.name === "New Year's Day").pop} % for the day, ${D.nws.find(p => p.name === 'Friday Night').pop} % for the night`],
+  ['How much', 'Spread', `${F.n} full-day models ${f1(F.rainLo)}–${f1(F.rainHi)} in; NWS grid ${f1(F.nws)} in`],
+  ['Peak gusts', 'Spread', `${f0(F.gustLo)}–${f0(F.gustHi)} mph across the same models`]
+].map(([a,b,c]) => `<span>${a}</span><span class="lvl" style="color:${b==='Agree'?'var(--text)':'var(--text2)'}">${b}</span><span class="why">${c}</span>`).join('') + `<span class="why" style="grid-column:1/-1; margin-top:0.2rem">Agreement between sources, not a track record. Once our forecasts are scored, this panel can show how often we were right on the hill.</span>`;
+
+// ---- A: day cards ----
+const maxRain = 3.2;
+document.getElementById('A-days').innerHTML = DAYS.map(dk => { const d = day[dk], n = nwsDay(dk); return `
+  <div class="panel day">
+    <div class="dn">${nameOf(dk)}</div><div class="dd">${label(dk).slice(0,3)} ${labelD(dk)}</div>
+    <div class="temps">${f0(d.hi)}° <span>/ ${f0(d.lo)}°</span></div>
+    <div class="dd" style="margin:-0.1rem 0 0.3rem">high / day low${d.partial ? ` · to ${d.endsAt}` : ''}</div>
+    <div class="sky">${n ? glyph(n.shortForecast) + sentence(n.shortForecast) : ''}</div>
+    <div class="kv"><span>Rain${d.partial ? ` <span style="color:var(--text2)">to ${d.endsAt}</span>` : ''}${d.soFar != null ? ` <span style="color:var(--text2)">· ${f2(d.soFar)} so far</span>` : ''}</span><span><b>${(d.soFar != null ? f2 : f1)(d.rain)} in</b> &nbsp;(${(d.soFar != null ? f2 : f1)(d.rainLo)}–${(d.soFar != null ? f2 : f1)(d.rainHi)})</span></div>
+    <div class="meter"><i style="width:${Math.min(100, d.rain/maxRain*100)}%"></i></div>
+    <div class="kv"><span>Chance</span><span>${nwsPop(dk)} %</span></div>
+    <div class="kv"><span>Peak gusts</span><span>${f0(d.gustLo)}–${f0(d.gustHi)} mph</span></div>
+  </div>`; }).join('');
+
+// ---- A: heat table ----
+const shade = x => x == null ? 'transparent' : `rgba(51,140,237,${(0.06 + Math.min(1, x/3)*0.8).toFixed(2)})`;
+let h = `<tr><th class="src">Source</th>${DAYS.map(dk => `<th>${label(dk).slice(0,3)} ${labelD(dk)}</th>`).join('')}<th>${label(DAYS[0]).slice(0,3)}–${label(DAYS[2]).slice(0,3)}</th></tr>`;
+// Each cell is [inches, hours covered]. A partial day is marked, and kept out of the total.
+const rowH = (name, sw, cells, cls='', sub='') => { const fullDays = cells.filter(([v,hh]) => v != null && hh === 24);
+  const common = cells.slice(0, 3);  // the three dates every full row shares
+  const tot = common.every(([v,hh]) => v != null && hh === 24) ? common.reduce((s,[v]) => s + v, 0) : null;
+  return `<tr class="${cls}"><td class="src">${sw}${name}${sub}</td>${cells.map(([v,hh]) => `<td style="background:${shade(v)}" title="${name}: ${f2(v)} in${v != null && hh < 24 ? `, ${hh} h only` : ''}">${f2(v)}${v != null && hh < 24 ? `<span style="font-size:0.72rem;color:var(--text2)"> · ${hh} h</span>` : ''}</td>`).join('')}<td title="${name}, three-day total">${f2(tot)}</td></tr>`; };
+h += rowH('Ours', `<span class="sw" style="background:${OURS}"></span>`, DAYS.map(dk => [day[dk].rain, day[dk].partial ? day[dk].hrs : 24]), 'ours', ' <span style="font-size:0.75rem;color:var(--text2)">· the blend, not yet scored</span>');
+h += rowH('NWS grid', `<span class="sw" style="background:#cfcfcf"></span>`, DAYS.map(dk => [day[dk].nws, 24]));
+for (const [k] of MODELS) h += rowH(k, `<span class="sw" style="background:${col[k]}"></span>`, DAYS.map(dk => day[dk].per[k] ? [day[dk].per[k].rain, day[dk].per[k].hrs] : [null, 0]));
+document.getElementById('A-heat').innerHTML = h;
+const horizon = k => { const i = M[k].t.map((v,j) => v == null ? -1 : j).filter(j => j >= 0).pop(); return T[i].toLocaleString('en-US', {timeZone:TZ, weekday:'short', hour:'numeric'}); };
+document.getElementById('A-heatnote').innerHTML = `Inches for our point, by calendar day (Pacific midnight to midnight). Shade deepens with the amount. A cell marked in hours covers only part of the day, and the last column adds the three days every row covers in full. Where each run ends: ${MODELS.map(([k]) => `${k} ${horizon(k)}`).join(', ')}. NWS grid values are 1- to 6-hour blocks, each counted in the day it starts.`;
+
+// ---- B: charts with a shared crosshair ----
+const W0 = 900, PL = 40, PR = 64;
+const t0 = new Date(now - 36*3600e3), t1 = T[T.length-1];
+const X = t => PL + (t - t0) / (t1 - t0) * (W0 - PL - PR);
+const tip = document.getElementById('tip');
+function frame(svg, H, lo, hi, step, unit) {
+  svg.setAttribute('viewBox', `0 0 ${W0} ${H}`); svg.setAttribute('width', '100%');
+  const Y = v => 8 + (hi - v) / (hi - lo) * (H - 30);
+  let s = '';
+  for (let v = lo; v <= hi + 1e-9; v += step) s += `<line class="gl" x1="${PL}" x2="${W0-PR}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tick" x="${PL-6}" y="${Y(v)+4}" text-anchor="end">${+v.toFixed(1)}${unit}</text>`;
+  for (let t = new Date(t0); t <= t1; t = new Date(+t + 3600e3)) if (hourOf(t) === 0) {
+    s += `<line class="gl" x1="${X(t)}" x2="${X(t)}" y1="8" y2="${H-22}"/><text class="tick" x="${X(t)+4}" y="${H-8}">${t.toLocaleDateString('en-US',{timeZone:TZ,weekday:'short',day:'numeric'})}</text>`; }
+  s += `<line x1="${X(now)}" x2="${X(now)}" y1="4" y2="${H-22}" stroke="#eae8e2" stroke-dasharray="3 3" opacity="0.6"/><text class="tick" x="${X(now)+4}" y="16">now</text>`;
+  return { Y, s, H };
+}
+const path = (pts, Y) => { let d = '', pen = false; for (const [t,v] of pts) { if (v == null || t < t0) { pen = false; continue; } d += (pen ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; } return d; };
+const FUT = T.map((t,i) => i).filter(i => T[i] >= now);
+const cum = arr => { let s = 0, any = false; return FUT.map(i => { if (arr[i] == null) return [T[i], null]; any = true; s += arr[i]; return [T[i], s]; }); };
+const series = {};
+function draw(id, H, lo, hi, step, unit, key) {
+  const svg = document.getElementById(id), fr = frame(svg, H, lo, hi, step, unit); let s = fr.s;
+  if (key === 't') {
+    const band = FUT.map(i => { const v = MODELS.map(([k]) => M[k].t[i]).filter(x => x != null); return [T[i], Math.min(...v), Math.max(...v)]; });
+    s += `<path d="${band.map(([t,a],j) => (j?'L':'M') + X(t) + ' ' + fr.Y(a)).join('')}${band.slice().reverse().map(([t,,b]) => 'L' + X(t) + ' ' + fr.Y(b)).join('')}Z" fill="rgba(100,148,237,0.12)"/>`;
+  }
+  const S = {};
+  for (const [k] of MODELS) {
+    const pts = key === 'p' ? cum(M[k].p) : FUT.map(i => [T[i], M[k][key][i]]);
+    S[k] = pts; s += `<path d="${path(pts, fr.Y)}" fill="none" stroke="${col[k]}" stroke-width="1.6" opacity="0.9"/>`;
+  }
+  if (key === 'g') { const og = D.station.windgustmph.map(([s,v]) => [new Date(s), v]); S['Observed'] = og; s += `<path d="${path(og, fr.Y)}" fill="none" stroke="#eae8e2" stroke-width="1.4" opacity="0.85"/>`; }
+  if (key === 't') {
+    S['Observed'] = obsT; s += `<path d="${path(obsT, fr.Y)}" fill="none" stroke="#eae8e2" stroke-width="2"/>`;
+    S['Ours'] = FUT.map(i => [T[i], ours[i]]); s += `<path d="${path(S['Ours'], fr.Y)}" fill="none" stroke="${OURS}" stroke-width="3.2"/>`;
+    s += `<text x="${X(now)-6}" y="${fr.Y(nowV)+18}" text-anchor="end" font-size="12" opacity="0.9">observed</text>`;
+    const lp = S['Ours'].filter(([,v]) => v != null).pop(); s += `<text x="${X(lp[0])+6}" y="${fr.Y(lp[1])+4}" font-size="12" fill="${OURS}" style="fill:${OURS}">ours</text>`;
+  }
+  if (key === 'p') {
+    const oc = FUT.map((i, j) => [T[i], med(MODELS.filter(([k]) => k !== 'HRRR').map(([k]) => S[k][j][1]))]);
+    S['Ours'] = oc; s += `<path d="${path(oc, fr.Y)}" fill="none" stroke="${OURS}" stroke-width="3.2"/>`;
+    for (const k of ['ECMWF','GFS']) { const lp = S[k].filter(([,v]) => v != null).pop(); s += `<text x="${X(lp[0])+6}" y="${fr.Y(lp[1])+4}" font-size="11" opacity="0.85">${k} ${lp[1].toFixed(1)}</text>`; }
+  }
+  s += `<line id="${id}-x" y1="4" y2="${H-22}" stroke="#eae8e2" opacity="0" stroke-width="1"/><rect x="${PL}" y="0" width="${W0-PL-PR}" height="${H}" fill="transparent" data-ch="1"/>`;
+  svg.innerHTML = s; series[id] = { S, unit, key };
+}
+draw('B-temp', 270, 46, 66, 4, '°', 't');
+draw('B-rain', 170, 0, 6, 1, '"', 'p');
+draw('B-gust', 150, 0, 60, 20, '', 'g');
+document.getElementById('B-legend').innerHTML = [['Observed', '#eae8e2'], ['Ours', OURS], ...MODELS.map(([k]) => [k, col[k]])].map(([k,c]) => `<span><i style="background:${c}"></i>${k}</span>`).join('') + `<span><i style="background:rgba(100,148,237,0.35); height:8px"></i>Spread of the models</span>`;
+const nearest = (pts, t) => { let b = null, bd = 1e18; for (const p of pts) { const d = Math.abs(p[0] - t); if (d < bd) { bd = d; b = p; } } return bd < 3600e3 ? b[1] : null; };
+document.querySelectorAll('#B svg').forEach(svg => {
+  svg.addEventListener('mousemove', e => {
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W0; if (x < PL || x > W0 - PR) { tip.style.display = 'none'; return; }
+    const t = new Date(+t0 + (x - PL) / (W0 - PL - PR) * (t1 - t0));
+    for (const id of ['B-temp','B-rain','B-gust']) { const l = document.getElementById(id + '-x'); l.setAttribute('x1', x); l.setAttribute('x2', x); l.setAttribute('opacity', '0.5'); }
+    const s = series[svg.id], u = { t:'°F', p:' in', g:' mph' }[s.key], dp = s.key === 'p' ? 2 : 0;
+    tip.innerHTML = `<div class="tt">${fmtT(t)}</div>` + Object.entries(s.S).map(([k, pts]) => { const v = nearest(pts, t); return v == null ? '' : `<div class="r"><span><span class="sw" style="background:${k==='Ours'?OURS:k==='Observed'?'#eae8e2':col[k]}"></span>${k}</span><span>${v.toFixed(dp)}${u}</span></div>`; }).join('');
+    tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 10) + 'px';
+  });
+  svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; document.querySelectorAll('[id$="-x"]').forEach(l => l.setAttribute('opacity', '0')); });
+});
+const fr = k => { const x = day['2027-01-01'].per[k]; return x && x.hrs === 24 ? x : null; }  // full days only
+const lightest = MODELS.filter(([k]) => fr(k)).sort((a,b) => fr(a[0]).rain - fr(b[0]).rain)[0][0];
+const heavy = MODELS.filter(([k]) => fr(k)).map(([k]) => [k, fr(k).rain]).concat([['NWS', F.nws]]).sort((a,b) => b[1]-a[1])[0];
+const gustiest = MODELS.filter(([k]) => fr(k)).sort((a,b) => fr(b[0]).gust - fr(a[0]).gust)[0][0];
+document.getElementById('B-dis').innerHTML = [
+  `Friday's rain: ${lightest} is lightest at ${f2(fr(lightest).rain)} in; ${heavy[0]} is heaviest at ${f2(heavy[1])}.`,
+  `Gusts: ${gustiest} is strongest, ${f0(fr(gustiest).gust)} mph; the others ${f0(Math.min(...MODELS.filter(([k]) => fr(k) && k !== gustiest).map(([k]) => fr(k).gust)))}–${f0(Math.max(...MODELS.filter(([k]) => fr(k) && k !== gustiest).map(([k]) => fr(k).gust)))}.`,
+  `HRRR, the fastest-updating model, ends ${horizon('HRRR')}, so Friday rests on ${F.n} models and NWS.`
+].map(x => `<li>${x}</li>`).join('');
+
+// ---- C: tonight + day rows + context ----
+const n0 = new Date(DAYS[0] + 'T18:00'), n1 = new Date(DAYS[1] + 'T06:00');
+const nightIdx = T.map((t,i) => i).filter(i => T[i] >= n0 && T[i] < n1);
+const lows = MODELS.map(([k]) => [k, Math.min(...nightIdx.map(i => M[k].t[i]).filter(x => x != null))]);
+const nwsTonight = D.nws.find(p => !p.isDaytime);
+const oursLow = Math.min(...nightIdx.map(i => ours[i]));
+document.getElementById('C-low').textContent = Math.round(oursLow) + '°';
+document.getElementById('C-night').textContent = 'Wed 30 Dec';
+document.getElementById('A-low').textContent = Math.round(oursLow) + '°';
+function tonightLine(id) { const svg = document.getElementById(id), W1 = 330, H1 = 120, lo = 50, hi = 60; svg.setAttribute('viewBox', `0 0 ${W1} ${H1}`); svg.setAttribute('width', '100%');
+  const x = v => 16 + (v - lo) / (hi - lo) * (W1 - 32); let s = `<line x1="16" x2="${W1-16}" y1="70" y2="70" stroke="rgba(128,128,128,0.5)"/>`;
+  for (let v = lo; v <= hi; v += 2) s += `<line x1="${x(v)}" x2="${x(v)}" y1="66" y2="74" stroke="rgba(128,128,128,0.5)"/><text class="tick" x="${x(v)}" y="90" text-anchor="middle">${v}°</text>`;
+  const pts = lows.map(([k,v]) => [k, v, col[k]]).concat([['NWS', nwsTonight.temperature, '#cfcfcf']]).sort((a,b) => a[1]-b[1]);
+  pts.forEach(([k,v,c], j) => { const yy = [52, 36, 20][j % 3]; s += `<line x1="${x(v)}" x2="${x(v)}" y1="${yy+6}" y2="70" stroke="${c}" opacity="0.5"/><circle cx="${x(v)}" cy="70" r="5" fill="${c}" stroke="#1d1d1d" stroke-width="2"><title>${k}: ${v.toFixed(1)} °F</title></circle><text x="${x(v)}" y="${yy}" text-anchor="middle" font-size="11">${k}</text>`; });
+  s += `<polygon points="${x(oursLow)-7},106 ${x(oursLow)+7},106 ${x(oursLow)},94" fill="${OURS}"/><text x="${x(oursLow)}" y="118" text-anchor="middle" font-size="11" style="fill:${OURS}">ours ${oursLow.toFixed(0)}°</text>`;
+  svg.innerHTML = s; }
+tonightLine('A-line'); tonightLine('C-line');
+const sc = v => (v - 45) / (68 - 45) * 100;
+document.getElementById('C-days').innerHTML = DAYS.map(dk => { const d = day[dk], n = nwsDay(dk); return `
+  <div class="dayrow">
+    <div><div style="font-weight:600">${nameOf(dk)}</div><div class="dd" style="font-size:0.78rem;color:var(--text2)">${labelD(dk)}</div></div>
+    <div style="font-size:0.85rem; opacity:0.85">${n ? glyph(n.shortForecast) + sentence(n.shortForecast) : ''}</div>
+    <div style="display:flex; align-items:center; gap:0.6rem"><span style="width:2rem;text-align:right;color:var(--text2)">${f0(d.lo)}°</span>
+      <div style="flex:1; position:relative; height:8px; border-radius:4px; background:rgba(128,128,128,0.16)">
+        <div style="position:absolute; left:${sc(d.lo)}%; width:${sc(d.hi)-sc(d.lo)}%; top:0; bottom:0; border-radius:4px; background:linear-gradient(90deg,#338ced,${OURS})"></div></div>
+      <span style="width:2rem">${f0(d.hi)}°</span></div>
+    <div><div style="font-weight:600">${(d.soFar != null ? f2 : f1)(d.rain)} in${d.partial ? ` <span style="font-weight:400;font-size:0.75rem;color:var(--text2)">to ${d.endsAt}</span>` : ''} <span style="font-weight:400;font-size:0.75rem;color:var(--text2)">(${f1(d.rainLo)}–${f1(d.rainHi)})</span></div><div class="meter" style="margin:0.2rem 0 0"><i style="width:${Math.min(100, d.rain/maxRain*100)}%"></i></div></div>
+    <div style="font-weight:600">${f0(d.gustLo)}–${f0(d.gustHi)} <span style="font-weight:400;color:var(--text2);font-size:0.8rem">mph</span></div>
+  </div>`; }).join('');
+(() => { const rank = [['21 Jan 2010',3.43],['7 Dec 2009',3.20],['1 Dec 2026',2.80],['27 Feb 2017',2.79],['22 Jan 2024',2.67],['1 Jan 2027 · forecast',F.rain,1],['20 Jan 2017',2.44],['10 Apr 2020',2.17],['20 Aug 2023',1.94]].sort((a,b) => b[1]-a[1]);
+  const svg = document.getElementById('C-rank'), W2 = 1100, rh = 24, H2 = rank.length * rh + 6; svg.setAttribute('viewBox', `0 0 ${W2} ${H2}`); svg.setAttribute('width', '100%');
+  const x = v => v / 3.6 * (W2 - 260); let s = '';
+  s += `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="rgba(255,140,26,0.14)"/><line x1="0" y1="0" x2="0" y2="6" stroke="${OURS}" stroke-width="2" opacity="0.7"/></pattern></defs>`;
+  rank.forEach(([lab, v, fc], j) => { const y = j * rh + 3;
+    s += `<text x="150" y="${y+15}" text-anchor="end" font-size="12" ${fc ? `style="fill:${OURS}"` : 'opacity="0.85"'}>${lab}</text>`;
+    if (fc) { // projected, not measured: hatched, dashed edge, and the spread across sources as a whisker
+      s += `<rect x="160" y="${y+3}" width="${x(v)}" height="${rh-8}" rx="4" fill="url(#hatch)" stroke="${OURS}" stroke-dasharray="4 3" stroke-width="1.3"><title>${lab}: about ${v.toFixed(1)} in (${F.rainLo.toFixed(1)}–${F.rainHi.toFixed(1)} across sources)</title></rect>`;
+      const a = 160 + x(F.rainLo), b = 160 + x(F.rainHi), m = y + rh/2 - 1;
+      s += `<line x1="${a}" x2="${b}" y1="${m}" y2="${m}" stroke="#eae8e2" stroke-width="1.3"/><line x1="${a}" x2="${a}" y1="${m-5}" y2="${m+5}" stroke="#eae8e2" stroke-width="1.3"/><line x1="${b}" x2="${b}" y1="${m-5}" y2="${m+5}" stroke="#eae8e2" stroke-width="1.3"/>`;
+      const meas = rank.filter(r => !r[2]).map(r => r[1]), ord = n => n + (['th','st','nd','rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]), rk = w => 1 + meas.filter(m => m > w).length;
+      s += `<text x="${b + 8}" y="${y+15}" font-size="12">~${v.toFixed(1)} in (${F.rainLo.toFixed(1)}–${F.rainHi.toFixed(1)}): would rank ${ord(rk(F.rainHi))} to ${ord(rk(F.rainLo))}</text>`;
+    } else s += `<rect x="160" y="${y+3}" width="${x(v)}" height="${rh-8}" rx="4" fill="rgba(51,140,237,0.75)"><title>${lab}: ${v.toFixed(2)} in</title></rect><text x="${166 + x(v)}" y="${y+15}" font-size="12">${v.toFixed(2)} in</text>`; });
+  svg.innerHTML = s; })();
+</script>
+</body>
+</html>

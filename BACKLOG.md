@@ -704,6 +704,14 @@ axis labels (the UTC-midnight key read in UTC), and its wind run (above).
 
 ---
 
+## Forecast page ideas (Dec 2026)
+
+- [ ] **"How the forecast for this day changed"** (Michael, 31 Dec): a small trend line on each day card,
+  drawn from every stored capture. New Year's Day 2027 is the first example: NWS grid rain went
+  1.04 -> 1.45 -> 1.87 -> 1.95 -> 2.87 -> 2.91 -> 3.30 in from 25 to 31 Dec. Needs Phase 2b parsing.
+- [ ] **10-day strip** under the briefing's day cards (Michael, 31 Dec); days 8-10 marked outlook,
+  ranges widening with lead. Collector breadboard-3 already gathers 10 days.
+
 ## Ideas from the field (benchmark survey Jul 14 2026)
 
 Harvested from the three best amateur stations we found — all CumulusMX-family:

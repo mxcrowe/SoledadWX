@@ -170,3 +170,14 @@
 ---
 
 **Next step (not yet taken):** the findings to Michael. Phase 2b takes Volta's items 2–5. Wind steadiness check after the re-rig (27 Dec, 11:30). The gaps check with Michael, rescheduled from 28 Dec.
+
+### 2026-12-30 · Michael approves roadmap draft 2, and sets the priority
+- **Roadmap draft 2 approved** as the plan of record ("Yes, let's go with the plan").
+- **Priority, in Michael's words:** a consolidated forecast page of our own, pulling from the sources, taking our own data and location into account, with AI integrating what we see into the overall forecast. Scoring ourselves against the sources makes sense, but it's secondary. Working out how to display the page "will be fun".
+- **Nothing wakes Matrix.** A wake holds the machine on for hours. The collector keeps catching up when Matrix is next awake; missed 6 pm slots are reconstructed from the archived runs, and labelled.
+- **When Matrix is awake** (Windows power log, 14 Oct to 29 Dec, 77 days): awake at some point 06:00–08:00 on 76 days, 11:00–13:00 on 75, 12:00–18:00 on 74, but 17:00–18:00 on only 62. Christmas week was not unusual. 5:40 pm was the worst slot we could have picked.
+
+### 2026-12-31 · Ten days, and how a forecast firms up
+- **Michael reviewed the three layouts** and wants all three tabs, without duplication. The tonight strip and the rain-by-day table move to the third tab, which becomes *sources and context*; the freed space on the briefing is kept for later. He'd like **a 10-day forecast**: a compact strip under the briefing's day cards, with days 8–10 marked as outlook.
+- **Collector breadboard-3:** Open-Meteo `forecast_days` 4 → 11 (11 UTC days cover 10 local days). One test request, made without the contact: ECMWF, GFS and NBM now run to 10 Jan; RRFS (about 3½ days) and HRRR (about 2) end where they always did. Each capture is about 2½ times larger.
+- **Michael's observation, shown in our own record:** NWS's grid rain for our point on New Year's Day was 1.04 in when the day first came into its 7-day range (25 Dec), then 1.45, 1.87, 1.95, 2.87, 2.91, and 3.30 in by 06:42 today. The earlier zeros mean "out of range", not "dry". **Idea for the page:** on each day card, show how the forecast for that day has changed. Only a store that keeps every forecast can draw it.

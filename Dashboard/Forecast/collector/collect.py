@@ -46,7 +46,7 @@ LAT, LON = 32.8192, -117.2406
 STORE_DIR = Path(os.environ.get("SOLEDADWX_FORECAST_DIR")
                  or Path(__file__).resolve().parents[3] / "data" / "forecasts")
 STORE = STORE_DIR / "forecasts.db"
-COLLECTOR_VERSION = "breadboard-2"
+COLLECTOR_VERSION = "breadboard-3"
 SLOT = 3600                 # one capture per product per hour
 MAX_GAP_SLOTS = 24 * 14     # record at most two weeks of missed slots per run
 POINTS_MAX_AGE = 86400      # NWS: Cache-Control max-age on /points
@@ -58,7 +58,7 @@ OM_HOURLY = ["temperature_2m", "dew_point_2m", "relative_humidity_2m",
              "pressure_msl", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"]
 OM_URL = ("https://api.open-meteo.com/v1/forecast"
           f"?latitude={LAT}&longitude={LON}&models={','.join(OM_MODELS)}"
-          f"&hourly={','.join(OM_HOURLY)}&forecast_days=4&timezone=UTC")
+          f"&hourly={','.join(OM_HOURLY)}&forecast_days=11&timezone=UTC")   # 11 UTC days covers 10 local days (breadboard-3, 31 Dec)
 
 SCHEMA = """
 create table meta (key text primary key, value text not null);
