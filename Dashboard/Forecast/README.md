@@ -1,6 +1,6 @@
 # Micro-forecast: hyper-local forecasting for Mt Soledad
 
-**Status:** Round Table 1 closed (2026-12-21). Roadmap draft 2, with its decisions folded in, is for Michael's approval; the Phase 0 plan is for Gate 1. The breadboard collector has saved forecasts hourly since 2026-12-21, 18:00.
+**Status:** Roadmap draft 2 approved (2026-12-30); Michael's priority is the forecast page. Phase 0 is done (`docs/phase0-findings.md`). Phase 2b (plan draft 2, GO 2026-12-31) is under way: the collector has saved forecasts hourly since 2026-12-21, 18:00, and since breadboard-5 (2026-12-31) it parses each run into values the page can read.
 **Lead and orchestrator:** Fathom · **Owner:** Michael · **Wingman:** Argus · **Senior consultant:** Meridian
 
 The Micro-forecast is the third pillar of SoledadWX, after the live instruments and the Archive. It is the reason the project was first called CumulusAI: an **agent-ready framework for forecasting Mt Soledad's weather** from the station's 17-year Archive together with public forecast data and models. It forecasts, keeps every forecast, and scores each one against what the station recorded, so we learn which forecasters, human, agent or model, actually know this hill.
@@ -13,12 +13,16 @@ The Micro-forecast is the third pillar of SoledadWX, after the live instruments 
 | The first forecast (the prototype) | `2026-12-20-first-forecast.md`: analogs plus NWS, with a scoring table to fill in |
 | **Process journal** (the case record for the playbook) | `docs/process-journal.md`, one dated entry per step |
 | Data sources, as checked | `docs/data-sources.md` |
-| Program roadmap (Ambition framework) | `docs/micro-forecast-roadmap-draft2-2026-12-21.md`, for Michael's approval (draft 1 kept as the Round Table's record) |
-| Phase 0 plan (the study) | `docs/phase0-plan.md`, for Gate 1 |
-| The collector (breadboard) | `collector/collect.py`; store `data/forecasts/forecasts.db` (git-ignored); hourly Windows scheduled task, `collector/install_task.ps1` |
+| Program roadmap (Ambition framework) | `docs/micro-forecast-roadmap-draft2-2026-12-21.md`, approved 2026-12-30 (draft 1 kept as the Round Table's record) |
+| Phase 0 (the study) | `docs/phase0-plan.md`; results in `docs/phase0-findings.md` |
+| Phase 2b plan (captures → values → the page) | `docs/phase2b-plan.md` |
+| The collector | `collector/collect.py`; store `data/forecasts/forecasts.db` (git-ignored); hourly Windows scheduled task, `collector/install_task.ps1` |
+| The parser | `collector/parse.py`, run by the collector after each run; `data/forecasts/values.db` (git-ignored, rebuildable); checks in `collector/tests/` |
+| Written forecasts from Arthur | `data/forecasts/arthur/` (git-ignored); Phase 2b plan §3.5 |
+| Page sketches | `sketches/sketch.html` (three tabs) |
 | Where the team talks | Team Chat, the `soledadwx` room (Fathom orchestrates) |
 | The method | Praxis, `D:\Dev\Praxis\playbook\playbook.md` |
-| The page | Dashboard → Micro-forecast (a placeholder today) |
+| The page | Dashboard → Micro-forecast (a placeholder today; Phase 2b step 4 builds it) |
 
 ## Constraints we start from
 

@@ -201,3 +201,33 @@
 - **The schema change is additive:** `migrate` adds `issued_kind`, and existing rows are untouched. The 116 earlier AFD captures keep an empty `issued`; their bodies still carry `issuanceTime`, so the parser can read it there.
 - **16 checks pass offline:** the real stored AFD, Open-Meteo, forecast and grid bodies, a breadboard-3 store migrated, both `/points` failure cases with a stubbed fetch (and no contact to Open-Meteo), and a 70-day silence: 1,440 gaps per product, plus the note. No network calls.
 - The first live run is the scheduled 11:00.
+
+### 2026-12-31 · Steps 2–3: parser v1
+- **Built:** `collector/parse.py` and `collector/tests/test_parse.py` (25 checks, 7.6 s). `values.db` rebuilt from the whole record in 3 s: 585 captures, 0 errors, 51 MB.
+- **Retention:** aggregates for every capture; hourly rows for the last 7 days only (Michael agreed). Each run would otherwise add about 13,700 rows.
+- **Findings:**
+  - Open-Meteo gusts are hour-ending, like rain.
+  - Open-Meteo's own daily rain sums use the 00:00–23:00 stamps, so they can't confirm the hour convention. An HRRR-versus-station check after the storm is owed.
+  - NWS's official max and min windows are 07–19 and 19–10. The one real test failure: 58 captures where last night's remainder and tonight's min started on the same date.
+- **New Year's Day, measured properly:** NWS grid rain went from 1.19 in (25 Dec, partial, 22 h) to 3.13 in by 06:42 on 31 Dec. The 3.30 quoted earlier today counted blocks by their start day.
+- **For review:** Lucida (intervals, cuts) and Volta (checks). The parser runs by hand until then.
+- **Reads:** Volta 2072 and Lucida 2073. All numbers reproduced and all cuts confirmed; on the record, all 2,046 official periods land in their windows. Folded in:
+  - failed parses are retried;
+  - `pin` keeps older hourly rows on demand;
+  - the stored millimetres are pinned (75.1 / 63.6 / 54.3 / 69.2; 28.2 / 10.5 / 17.0; NWS 71.882);
+  - the contact test can't print the contact;
+  - a version change drops and recreates the schema (p2);
+  - alerts are left out of "complete";
+  - `latest()` does the one-run rule in one place;
+  - a spring-forward official-window test;
+  - the HRRR-versus-station criterion is written down first.
+- **Breadboard-4's checks are now a test file** (`tests/test_collect.py`), against a temporary store with a stubbed fetch. 36 checks in all, 30 s.
+- **Breadboard-5:** the collector runs the parser after each run. Under `python -I` (which implies `-P` on 3.11), the collector's folder isn't on the import path, so `parse_after` adds it. Proved on a scratch store.
+- **A whole-file review (Michael asked, 11:20) found two gaps,** both fixed and tested (38 checks, 44 s):
+  - **An unexpected error type from one capture would have aborted every hourly parse from then on.** Now any per-capture error is recorded and the rest go on; only database-level errors stop a run.
+  - **Pinning a capture before it was parsed would have made its parse fail on duplicate keys, on every retry.** Now a capture's rows are replaced whole each time it's parsed.
+- The collector's docstring and the Forecast README were brought up to date.
+- **Meridian's once-over (2076): PASS** for the collector, the parser and the kept aggregates as the page's foundation. Meridian matched the hashes, re-ran the 38 checks, and found no overlapping intervals in any of 238 captures.
+  - **Two claims narrowed before the commit:** `latest()` holds one run within one source only, and coverage assumes intervals in a series don't overlap.
+  - **Step 4 starts with three safeguards:** one common run per page, rejecting overlapping intervals, and quoting paths in SQLite URIs (a `#` breaks them).
+  - **For Phase 3:** match targets by statistic and exact UTC bounds, never by cut alone. The selected capture IDs, body hashes, parser version, bounds and predictions are kept durably, outside `values.db`.

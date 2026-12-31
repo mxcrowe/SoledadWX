@@ -1,11 +1,13 @@
 """Micro-forecast breadboard collector: save public forecasts as they stand.
 
 Non-final (Phase "breadboard", Round Table 1, soledadwx seq 1695). Standard
-library only. Writes only forecasts.db; never opens the Archive or any key file.
+library only. Writes forecasts.db, and (through parse.py, after each run)
+values.db beside it; never opens the Archive or any key file.
 
     python collect.py init --contact <email or URL>   create the store, once
     python collect.py collect                         one run (the scheduled task)
     python collect.py status                          recent runs, captures, gaps
+    python collect.py parse                           parse into values.db (also run after every collect)
 
 The rules this follows (Volta 1687/1693, Meridian 1683, Argus 1688):
 - `collect` refuses a missing store; only `init` creates one, in its own folder
@@ -30,6 +32,9 @@ The rules this follows (Volta 1687/1693, Meridian 1683, Argus 1688):
   grid writes an NWS gap with the reason, and with a cached grid goes on the
   run's note; missed slots are stored for up to 60 days, and the note names the
   first and last slot beyond that. Schema changes are additive (`migrate`).
+- breadboard-5 (31 Dec): after each run, the Phase 2b parser reads what was just
+  collected into values.db. Collection is committed first, so a parser failure
+  can't touch it; the failure is logged to parse-errors.log beside the store.
 """
 
 from __future__ import annotations
@@ -52,7 +57,7 @@ LAT, LON = 32.8192, -117.2406
 STORE_DIR = Path(os.environ.get("SOLEDADWX_FORECAST_DIR")
                  or Path(__file__).resolve().parents[3] / "data" / "forecasts")
 STORE = STORE_DIR / "forecasts.db"
-COLLECTOR_VERSION = "breadboard-4"
+COLLECTOR_VERSION = "breadboard-5"
 SLOT = 3600                 # one capture per product per hour
 MAX_GAP_SLOTS = 24 * 60     # record at most 60 days of missed slots per run; older ones are named in the run note
 POINTS_MAX_AGE = 86400      # NWS: Cache-Control max-age on /points
@@ -366,6 +371,37 @@ def cmd_collect() -> None:
     conn.commit()
     conn.close()
     print("\n".join(lines))
+    parse_after()
+
+
+def parse_after() -> str:
+    """Run the Phase 2b parser on this store. Never raises: collection is already done.
+
+    The scheduled task runs `python -I`, which keeps the script's folder off the import
+    path, so the folder is added here explicitly before `parse` is imported.
+    """
+    try:
+        here = str(Path(__file__).resolve().parent)
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import parse
+        r = parse.update(source_path=STORE, values_path=STORE_DIR / "values.db", quiet=True)
+        msg = f"parser {parse.PARSER_VERSION}: read {r['captures_read']}, errors {r['errors']}, failing {r['failing']}"
+        if r["errors"] or r["failing"]:
+            log_parse(msg)
+        return msg
+    except (Exception, SystemExit) as e:          # anything at all
+        msg = f"parser failed: {type(e).__name__}: {e}"
+        log_parse(msg)
+        return msg
+
+
+def log_parse(msg: str) -> None:
+    try:
+        with open(STORE_DIR / "parse-errors.log", "a", encoding="utf-8") as f:
+            f.write(f"{iso(now())} {msg}\n")
+    except OSError:
+        pass
 
 
 def cmd_status() -> None:
@@ -386,8 +422,10 @@ def main() -> None:
     sub.add_parser("init").add_argument("--contact", required=True)
     sub.add_parser("collect")
     sub.add_parser("status")
+    sub.add_parser("parse")
     a = ap.parse_args()
-    {"init": lambda: cmd_init(a.contact), "collect": cmd_collect, "status": cmd_status}[a.cmd]()
+    {"init": lambda: cmd_init(a.contact), "collect": cmd_collect, "status": cmd_status,
+     "parse": lambda: print(parse_after())}[a.cmd]()
 
 
 if __name__ == "__main__":
