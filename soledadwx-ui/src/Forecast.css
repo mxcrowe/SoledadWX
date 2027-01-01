@@ -145,3 +145,6 @@ table.fc-heat tr.ours td { outline: 1.5px solid #ff8c1a; outline-offset: -1.5px;
 .fc-lane svg { display: block; }
 .fc-lane .band { fill: rgba(140,160,220,0.16); }
 .fc-lane .now { stroke: rgba(240,240,240,0.45); stroke-dasharray: 3 3; }
+
+/* the written forecast's time, in its header (Michael, 1 Jan) */
+.fc-h3-stamp { text-transform: none; letter-spacing: 0; font-weight: 500; color: #f4f2ec; opacity: 1; }

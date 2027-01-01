@@ -4,7 +4,7 @@
 // run lacks stays missing. Units are converted here, at the render boundary,
 // and wind is shown in knots like every other page (units.ts).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { WeatherReading } from "./App";
 import { toKt, WIND_UNIT } from "./units";
@@ -268,7 +268,8 @@ function Briefing({ page, ix, today, ours, reading }: {
     <>
       <div className="fc-grid fc-top">
         <div className="fc-panel">
-          <h3>Our forecast</h3>
+          <h3>Our forecast{ours && <span className="fc-h3-stamp"> · written {fmtStamp(ours.written_at_utc)}
+            {hoursAgo(ours.received_utc) > 12 && <span className="fc-warn"> · {Math.round(hoursAgo(ours.received_utc))} h old</span>}</span>}</h3>
           <WrittenBlock w={ours} runId={page.run_id!} />
           {others.map((w) => (
             <div key={w.writer} className="fc-other">
@@ -581,7 +582,7 @@ function Sources({ page, ix, today, ours, wettest }: {
         </div>
       </div>
 
-      <TrendCard ix={ix} today={today} />
+      <TrendCard ix={ix} today={today} runId={page.run_id} />
 
       {wettest.length > 0 && (
         <div className="fc-panel">
@@ -653,7 +654,7 @@ function niceTicks(max: number): number[] {
  * run ended before the day did is a hollow dot, never joined to the line (Meridian 2076):
  * it is a forecast of part of the day, not a lower forecast. My written calls are orange.
  */
-function TrendCard({ ix, today }: { ix: Index; today: string }) {
+function TrendCard({ ix, today, runId }: { ix: Index; today: string; runId: number | null }) {
   const days = Array.from({ length: 5 }, (_, n) => addDays(today, n));
   const wettest = days.map((d) => ({ d, s: spread(ix, "day", d, "rain") })).filter((x) => x.s).sort((a, b) => b.s!.mid - a.s!.mid)[0]?.d;
   const [picked, setPicked] = useState<string | null>(null);
@@ -664,10 +665,15 @@ function TrendCard({ ix, today }: { ix: Index; today: string }) {
   const [err, setErr] = useState<string | null>(null);
   const [hoverT, setHoverT] = useState<number | null>(null);
   const [ref, width] = useWidth();
+  const shownKey = useRef("");
 
+  // Re-read on a new day or quantity (blanking first, so old data never sits under a new
+  // heading) and on each new collector run (quietly, so the chart doesn't flash).
   useEffect(() => {
     let live = true;
-    setSeries(null); setErr(null); setHoverT(null);
+    const key = `${target}|${stat}`;
+    if (shownKey.current !== key) { setSeries(null); setHoverT(null); shownKey.current = key; }
+    setErr(null);
     const [a, b] = dayWindow(target);
     const disp = (v: number, u: string) => (stat === "rain" ? toIn(v, u) : toKnots(v, u));
     Promise.all([
@@ -679,7 +685,7 @@ function TrendCard({ ix, today }: { ix: Index; today: string }) {
       .then(([ss, ws]) => { if (live) { setSeries(ss.filter((s) => s.pts.length)); setCalls(ws.filter((w) => w.writer === "fathom" && w.point != null)); } })
       .catch((e) => { if (live) { setSeries([]); setErr(String(e)); } });
     return () => { live = false; };
-  }, [target, stat]);
+  }, [target, stat, runId]);
 
   const unit = stat === "rain" ? "in" : WIND_UNIT;
   const fmt = (v: number | null | undefined) => (v == null ? "—" : stat === "rain" ? in2(v) : f0(v));
@@ -1007,14 +1013,25 @@ function Timeline({ page }: { page: ForecastPage }) {
   const [err, setErr] = useState<string | null>(null);
   const [hoverT, setHoverT] = useState<number | null>(null);
   const [ref, width] = useWidth();
-  const [tNow] = useState(() => Math.floor(Date.now() / 1000));
+  // "now" moves on every 5 minutes, and the station's readings are re-read with it, so a
+  // storm can be watched arriving; the forecasts are re-read only when a new run lands.
+  const [tNow, setTNow] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const id = setInterval(() => setTNow(Math.floor(Date.now() / 1000)), 5 * 60_000);
+    return () => clearInterval(id);
+  }, []);
   const tStart = tNow - 36 * HOUR;
 
   useEffect(() => {
     let live = true;
     invoke<Hourly>("forecast_hourly", { runId: page.run_id })
-      .then((h) => { if (live) setHourly(h); })
+      .then((h) => { if (live) { setHourly(h); setErr(null); } })
       .catch((e) => { if (live) setErr(String(e)); });
+    return () => { live = false; };
+  }, [page.run_id]);
+
+  useEffect(() => {
+    let live = true;
     Promise.all(["tempf", "windgustmph"].map((metric) =>
       invoke<{ t: number; avg: number; max: number }[]>("series_window", { metric, startTs: tStart, endTs: tNow, maxPoints: 216 })))
       .then(([t, g]) => {
@@ -1026,7 +1043,7 @@ function Timeline({ page }: { page: ForecastPage }) {
       })
       .catch(() => { /* the forecast still draws without the station */ });
     return () => { live = false; };
-  }, [page.run_id, tStart, tNow]);
+  }, [tStart, tNow]);
 
   const grids = useMemo(() => (hourly ? toGrids(hourly.values) : null), [hourly]);
   if (err) return <div className="fc-panel fc-empty">Could not read the hourly forecasts: {err}</div>;
